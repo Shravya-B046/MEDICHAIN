@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>AI Report Analysis | MEDICHAIN</title>
-    <link rel="stylesheet" href="css/style.css?v=13.0">
+    <link rel="stylesheet" href="css/style.css?v=15.0">
     <script>
         (function () {
             var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
@@ -99,11 +99,41 @@
                 </div>
             </section>
 
+            <br>
+
+            <!-- Multi-Report Comparison & Health Progress Tracking -->
+            <section class="feature-card report-compare-section" id="multiReportSection">
+                <div class="compare-header-row">
+                    <div>
+                        <h2>📊 Multi-Report Comparison &amp; Health Progress</h2>
+                        <p>Upload or select 2–5 medical reports over time (blood tests, BP, diabetes/sugar) to visually track your health progress.</p>
+                    </div>
+                    <button type="button" class="compare-sample-btn" onclick="loadSampleComparisonReports()">
+                        ✨ Load Sample Reports (3)
+                    </button>
+                </div>
+
+                <div id="compareSlotsContainer" class="compare-slots-grid"></div>
+
+                <div class="compare-actions-row">
+                    <button type="button" id="addReportSlotBtn" class="compare-secondary-btn" onclick="addComparisonSlot()">
+                        ➕ Add Report (Max 5)
+                    </button>
+                    <button type="button" id="runCompareBtn" class="compare-primary-btn" onclick="runMultiReportComparison()">
+                        📈 Compare Reports &amp; Track Progress
+                    </button>
+                    <span id="compareStatusText" class="compare-status-text"></span>
+                </div>
+
+                <div id="comparisonResultsContainer" class="comparison-results-wrapper" style="display: none;"></div>
+            </section>
+
         </main>
     </div>
 
     <script src="js/api.js?v=20261118"></script>
-    <script src="js/script.js?v=11.0"></script>
+    <script src="js/script.js?v=15.0"></script>
+    <script src="js/report-compare.js?v=1.0"></script>
     <script>
         function handleReportFileSelect(input) {
             var fileMessage = document.getElementById("fileMessage");

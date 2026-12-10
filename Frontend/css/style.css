@@ -1954,3 +1954,604 @@ body {
 .newly-added-case {
     animation: highlightNewCase 3.5s ease-out;
 }
+
+/* Emergency Location Auto-Detect & Smart Nearby Hospitals UI */
+.emg-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+}
+
+.emg-field-label {
+    font-weight: 600;
+    font-size: 13px;
+    display: block;
+    margin-bottom: 5px;
+    color: #1e293b;
+}
+
+.emg-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 13.5px;
+    background: #ffffff;
+    color: #0f172a;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.emg-input:focus {
+    outline: none;
+    border-color: #0e7490;
+    box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.14);
+}
+
+.emg-location-input-group {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.emg-location-input-group .emg-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.emg-locate-btn {
+    margin-top: 0 !important;
+    padding: 9px 12px !important;
+    background: #0f4c81 !important;
+    color: #ffffff !important;
+    border: none;
+    border-radius: 7px !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.emg-locate-btn:hover:not(:disabled) {
+    background: #0e7490 !important;
+    transform: translateY(-1px);
+}
+
+.emg-locate-btn:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
+.emg-helper-status {
+    margin-top: 5px;
+    font-size: 12px;
+    min-height: 16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #475569;
+}
+
+.emg-helper-status.status-loading {
+    color: #0e7490;
+    font-weight: 500;
+}
+
+.emg-helper-status.status-success {
+    color: #15803d;
+    font-weight: 500;
+}
+
+.emg-helper-status.status-error {
+    color: #b91c1c;
+    font-weight: 500;
+}
+
+.emg-hospital-select {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.nearby-hospitals-box {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 2px;
+}
+
+.nearby-hospitals-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.nearby-hospitals-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f4c81;
+}
+
+.nearby-hospitals-count {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #0369a1;
+    background: #e0f2fe;
+    padding: 2px 9px;
+    border-radius: 12px;
+    border: 1px solid #bae6fd;
+}
+
+.nearby-hospitals-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.nearby-hospital-card {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.nearby-hospital-card:hover {
+    border-color: #0e7490;
+    background: #f0f9ff;
+    box-shadow: 0 3px 8px rgba(14, 116, 144, 0.12);
+}
+
+.nearby-hospital-card.selected {
+    border-color: #0f4c81;
+    background: #eff6ff;
+    box-shadow: 0 0 0 2px rgba(15, 76, 129, 0.18);
+}
+
+.nearby-hospital-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.nearby-hospital-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.3;
+}
+
+.nearby-hospital-dist {
+    font-size: 11px;
+    font-weight: 700;
+    color: #0f4c81;
+    background: #dbeafe;
+    padding: 2px 7px;
+    border-radius: 10px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.nearby-hospital-addr {
+    font-size: 11.5px;
+    color: #64748b;
+    line-height: 1.35;
+}
+
+.nearby-hospital-badge {
+    display: inline-block;
+    align-self: flex-start;
+    margin-top: 2px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #15803d;
+    background: #dcfce7;
+    padding: 1px 7px;
+    border-radius: 8px;
+}
+
+@media (max-width: 650px) {
+    .emg-form-row {
+        grid-template-columns: 1fr;
+    }
+
+    .emg-location-input-group {
+        flex-direction: column;
+    }
+
+    .nearby-hospitals-list {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Multi-Report Comparison & Health Progress Tracking */
+.report-compare-section:hover {
+    transform: none;
+    border-color: #cbd5e1;
+    box-shadow: 0 4px 14px rgba(15, 76, 129, 0.08);
+}
+
+.compare-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.compare-header-row h2 {
+    color: #0f4c81;
+    margin-bottom: 4px;
+}
+
+.compare-sample-btn {
+    margin-top: 0 !important;
+    padding: 9px 14px !important;
+    background: #eff6ff !important;
+    color: #0f4c81 !important;
+    border: 1.5px solid #93c5fd !important;
+    border-radius: 8px !important;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.compare-sample-btn:hover {
+    background: #dbeafe !important;
+    color: #1e3a8a !important;
+}
+
+.compare-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.compare-slot-card {
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.compare-slot-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.compare-slot-badge {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0f4c81;
+    background: #dbeafe;
+    padding: 2px 9px;
+    border-radius: 999px;
+}
+
+.compare-remove-btn {
+    margin-top: 0 !important;
+    padding: 2px 8px !important;
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+    border: none;
+    border-radius: 6px !important;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.compare-slot-fields {
+    display: grid;
+    gap: 6px;
+}
+
+.compare-upload-label {
+    display: inline-block;
+    text-align: center;
+    padding: 8px 10px;
+    background: #ffffff;
+    border: 1px dashed #0e7490;
+    border-radius: 7px;
+    color: #0e7490;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.compare-upload-label:hover {
+    background: #f0f9ff;
+}
+
+.compare-upload-label input[type="file"] {
+    display: none;
+}
+
+.compare-slot-meta {
+    min-height: 20px;
+    font-size: 12px;
+}
+
+.compare-file-pill {
+    display: inline-block;
+    background: #e0f2fe;
+    color: #0369a1;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+    word-break: break-all;
+}
+
+.compare-file-pill.sample-pill {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.compare-hint {
+    color: #64748b;
+    font-size: 11.5px;
+}
+
+.compare-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.compare-primary-btn {
+    margin-top: 0 !important;
+    padding: 10px 18px !important;
+    background: #0f4c81 !important;
+    color: #ffffff !important;
+    border-radius: 8px !important;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.compare-primary-btn:hover:not(:disabled) {
+    background: #0e7490 !important;
+}
+
+.compare-secondary-btn {
+    margin-top: 0 !important;
+    padding: 10px 15px !important;
+    background: #f1f5f9 !important;
+    color: #1e293b !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    font-weight: 600;
+}
+
+.compare-secondary-btn:hover:not(:disabled) {
+    background: #e2e8f0 !important;
+}
+
+.compare-status-text {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.comparison-results-wrapper {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.compare-fallback-note {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+    padding: 9px 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    margin-bottom: 12px;
+}
+
+.compare-summary-banner {
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%);
+    border-left: 4px solid #10b981;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+}
+
+.compare-summary-banner h3 {
+    color: #065f46 !important;
+    margin-bottom: 5px;
+    font-size: 16px;
+}
+
+.compare-summary-banner p {
+    color: #0f172a !important;
+    font-weight: 500 !important;
+    font-size: 14px;
+    margin: 0;
+}
+
+.compare-visuals-grid {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 16px;
+    align-items: start;
+}
+
+.compare-chart-card,
+.compare-table-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.compare-chart-card h4,
+.compare-table-card h4 {
+    color: #0f4c81;
+    margin-bottom: 12px;
+    font-size: 14.5px;
+}
+
+.compare-donut-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.compare-donut-svg {
+    width: 150px;
+    height: 150px;
+}
+
+.donut-center-pct {
+    font-size: 22px;
+    font-weight: 800;
+    fill: #0f4c81;
+}
+
+.donut-center-sub {
+    font-size: 11px;
+    font-weight: 600;
+    fill: #64748b;
+}
+
+.compare-donut-legend {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+}
+
+.legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.legend-label {
+    flex: 1;
+    color: #334155;
+    font-weight: 600;
+}
+
+.legend-val {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.compare-timeline-row {
+    margin-top: 4px;
+    font-size: 11px;
+    color: #64748b;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+}
+
+.timeline-chip {
+    background: #f1f5f9;
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+
+.compare-change-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.badge-change-up {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.badge-change-flat {
+    background: #e0f2fe;
+    color: #075985;
+}
+
+.badge-change-warn {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.compare-status-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.trend-improved {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.trend-stable {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.trend-attention {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.compare-disclaimer {
+    margin-top: 14px;
+    padding: 10px 12px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 6px;
+    color: #92400e !important;
+    font-size: 12px;
+    font-weight: 500 !important;
+}
+
+@media (max-width: 900px) {
+    .compare-visuals-grid {
+        grid-template-columns: 1fr;
+    }
+}

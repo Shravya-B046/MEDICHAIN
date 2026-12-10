@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Emergency Coordination | MEDICHAIN</title>
-    <link rel="stylesheet" href="css/style.css?v=13.0">
+    <link rel="stylesheet" href="css/style.css?v=14.0">
     <script>
         (function () {
             var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
@@ -110,14 +110,11 @@
                     emergencies, dial 112 immediately.</p>
 
                 <form id="emergencyForm" onsubmit="handleEmergencySubmit(event); return false;"
-                    style="margin-top: 15px; display: grid; gap: 12px; max-width: 650px;">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    style="margin-top: 15px; display: grid; gap: 14px; max-width: 820px;">
+                    <div class="emg-form-row">
                         <div>
-                            <label for="emgType"
-                                style="font-weight: 600; font-size: 13px; display: block; margin-bottom: 4px;">Emergency
-                                Type *</label>
-                            <select id="emgType" required
-                                style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+                            <label for="emgType" class="emg-field-label">Emergency Type *</label>
+                            <select id="emgType" required class="emg-input">
                                 <option value="">Select type...</option>
                                 <option value="Road Accident">Road Accident</option>
                                 <option value="Cardiac Emergency">Cardiac Emergency</option>
@@ -129,11 +126,8 @@
                         </div>
 
                         <div>
-                            <label for="emgPriority"
-                                style="font-weight: 600; font-size: 13px; display: block; margin-bottom: 4px;">Triage
-                                Priority *</label>
-                            <select id="emgPriority" required
-                                style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+                            <label for="emgPriority" class="emg-field-label">Triage Priority *</label>
+                            <select id="emgPriority" required class="emg-input" onchange="handlePriorityChange()">
                                 <option value="Critical">Critical (Immediate)</option>
                                 <option value="High">High (Urgent)</option>
                                 <option value="Medium">Medium</option>
@@ -142,22 +136,39 @@
                         </div>
                     </div>
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="emg-form-row">
                         <div>
-                            <label for="emgLocation"
-                                style="font-weight: 600; font-size: 13px; display: block; margin-bottom: 4px;">Incident
-                                Location *</label>
-                            <input type="text" id="emgLocation" placeholder="e.g. Kadri Toll Gate, Mangaluru" required
-                                style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+                            <label for="emgLocation" class="emg-field-label">Incident Location *</label>
+                            <div class="emg-location-input-group">
+                                <input type="text" id="emgLocation" class="emg-input"
+                                    placeholder="e.g. Kadri Toll Gate, Mangaluru" required
+                                    autocomplete="street-address">
+                                <button type="button" id="btnUseCurrentLocation" class="emg-locate-btn"
+                                    onclick="detectCurrentLocation()" title="Auto-detect your current location">
+                                    📍 Use Current Location
+                                </button>
+                            </div>
+                            <div id="emgLocationStatus" class="emg-helper-status" aria-live="polite"></div>
                         </div>
 
                         <div>
-                            <label for="emgHospital"
-                                style="font-weight: 600; font-size: 13px; display: block; margin-bottom: 4px;">Destination
-                                / Nearby Hospital *</label>
-                            <input type="text" id="emgHospital" placeholder="e.g. City Hospital" required
-                                style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+                            <label for="emgHospital" class="emg-field-label">Destination / Nearby Hospital *</label>
+                            <input type="text" id="emgHospital" class="emg-input"
+                                placeholder="Auto-filled or type hospital name..." required>
+                            <select id="emgHospitalSelect" class="emg-input emg-hospital-select"
+                                style="display: none; margin-top: 8px;" onchange="handleHospitalDropdownChange(this.value)">
+                            </select>
+                            <div id="emgHospitalStatus" class="emg-helper-status" aria-live="polite"></div>
                         </div>
+                    </div>
+
+                    <!-- Smart Nearby Hospital Suggestions -->
+                    <div id="nearbyHospitalsContainer" class="nearby-hospitals-box" style="display: none;">
+                        <div class="nearby-hospitals-header">
+                            <span class="nearby-hospitals-title">🏥 Nearby Hospitals (Sorted by Distance)</span>
+                            <span id="nearbyHospitalsCount" class="nearby-hospitals-count"></span>
+                        </div>
+                        <div id="nearbyHospitalsList" class="nearby-hospitals-list"></div>
                     </div>
 
                     <div style="margin-top: 6px; display: flex; align-items: center; gap: 12px;">
@@ -338,8 +349,8 @@
         </main>
     </div>
 
-    <script src="js/api.js?v=13.0"></script>
-    <script src="js/script.js?v=13.0"></script>
+    <script src="js/api.js?v=14.0"></script>
+    <script src="js/script.js?v=14.0"></script>
 </body>
 
 </html>
