@@ -15,6 +15,7 @@
             if (!auth) { window.location.replace("login.html"); }
         })();
     </script>
+    <script src="js/portal-guard.js?v=1.0"></script>
 </head>
 
 <body>
@@ -115,9 +116,6 @@
                         <h2>📊 Multi-Report Comparison &amp; Health Progress</h2>
                         <p>Upload or select 2–5 medical reports over time (blood tests, BP, diabetes/sugar) to visually track your health progress.</p>
                     </div>
-                    <button type="button" class="compare-sample-btn" onclick="loadSampleComparisonReports()">
-                        ✨ Load Sample Reports (3)
-                    </button>
                 </div>
 
                 <div id="compareSlotsContainer" class="compare-slots-grid"></div>
@@ -141,7 +139,7 @@
     <script src="js/api.js?v=20261118"></script>
     <script src="js/script.js?v=15.0"></script>
     <script src="js/report-compare.js?v=1.0"></script>
-    <script src="js/accessibility.js?v=2.4"></script>
+    <script src="js/accessibility.js?v=2.7"></script>
     <script>
         var _voiceReportsList = [];
         var _savedDirHandle = null;
