@@ -4,7 +4,7 @@ import re
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pwdlib import PasswordHash
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -33,16 +33,42 @@ def ensure_utc(dt: datetime | None) -> datetime | None:
 
 def normalize_gmail(value: str) -> str:
     cleaned = (value or "").strip().lower()
-    if not re.fullmatch(r"[a-z0-9._%+-]+@gmail\.com", cleaned):
-        raise ValueError("Please enter a valid Gmail address ending with @gmail.com")
+    local_part = cleaned.split("@", 1)[0] if "@" in cleaned else ""
+    if (
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?@gmail\.com", cleaned)
+        or ".." in local_part
+    ):
+        raise ValueError(
+            "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and password."
+        )
+    return cleaned
+
+
+def normalize_org_email(value: str) -> str:
+    cleaned = (value or "").strip().lower()
+    local_part = cleaned.split("@", 1)[0] if "@" in cleaned else ""
+    if (
+        not re.fullmatch(
+            r"[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.org",
+            cleaned,
+        )
+        or ".." in local_part
+    ):
+        raise ValueError(
+            "Invalid email or password. Hospital Admin accounts require a valid organizational .org email address."
+        )
     return cleaned
 
 
 def validate_strong_password(password: str) -> str:
-    if len(password) < 8:
-        raise ValueError("Password must be at least 8 characters long")
+    if not password or len(password) < 8:
+        raise ValueError(
+            "Invalid email or password. Password must be at least 8 characters long and include a letter and a number."
+        )
     if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
-        raise ValueError("Password must include at least one letter and one number")
+        raise ValueError(
+            "Invalid email or password. Password must include at least one letter and one number."
+        )
     return password
 
 
@@ -56,10 +82,30 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     role: str = Field(default="Patient")
 
-    @field_validator("email")
+    @field_validator("password")
     @classmethod
-    def check_gmail(cls, v: str) -> str:
-        return normalize_gmail(v)
+    def check_password(cls, v: str) -> str:
+        return validate_strong_password(v)
+
+    @field_validator("role")
+    @classmethod
+    def check_role(cls, v: str) -> str:
+        allowed = {"Patient", "Doctor", "Hospital Admin"}
+        return v if v in allowed else "Patient"
+
+    @model_validator(mode="after")
+    def check_role_email(self):
+        if self.role == "Hospital Admin":
+            self.email = normalize_org_email(self.email)
+        else:
+            self.email = normalize_gmail(self.email)
+        return self
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+    role: str = Field(default="Patient")
 
     @field_validator("password")
     @classmethod
@@ -72,15 +118,13 @@ class RegisterRequest(BaseModel):
         allowed = {"Patient", "Doctor", "Hospital Admin"}
         return v if v in allowed else "Patient"
 
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str = Field(min_length=1, max_length=128)
-
-    @field_validator("email")
-    @classmethod
-    def check_gmail(cls, v: str) -> str:
-        return normalize_gmail(v)
+    @model_validator(mode="after")
+    def check_role_email(self):
+        if self.role == "Hospital Admin":
+            self.email = normalize_org_email(self.email)
+        else:
+            self.email = normalize_gmail(self.email)
+        return self
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -161,8 +205,8 @@ def login_user(payload: LoginRequest, request: Request, db: Session = Depends(ge
     now = datetime.now(timezone.utc)
     user = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
 
-    if not user:
-        print(f"[AUTH DEBUG] Login failed: '{payload.email}' is NOT registered in database yet.")
+    if not user or user.role != payload.role:
+        print(f"[AUTH DEBUG] Login failed: '{payload.email}' is NOT registered for role '{payload.role}'.")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Email or Password",
