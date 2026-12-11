@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Emergency Dispatch | MEDICHAIN</title>
+    <link rel="stylesheet" href="css/style.css?v=15.0">
+    <script>
+        (function () {
+            var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
+            if (!auth) { window.location.replace("login.html"); }
+        })();
+    </script>
+    <script src="js/portal-guard.js?v=1.2"></script>
+    <script src="js/api.js?v=16.0"></script>
+</head>
+
+<body>
+
+    <div class="dashboard">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+
+            <div class="sidebar-header">
+                <div class="logo">
+                    <img src="images/medichain-logo.png" alt="MEDICHAIN Logo" class="brand-logo">
+                    <span class="logo-full">MEDI<span>CHAIN</span></span>
+                    <span class="logo-short">M<span>C</span></span>
+                </div>
+            </div>
+
+            <h4>ADMIN PORTAL</h4>
+
+            <ul>
+                <li><a href="admin.html" title="Admin Dashboard"><span class="nav-icon">⚙️</span><span
+                            class="nav-text"> Admin Dashboard</span></a></li>
+                <li><a href="dispatch.html" class="active" title="Emergency Dispatch"><span
+                            class="nav-icon">🚑</span><span class="nav-text"> Emergency Dispatch</span></a></li>
+                <li><a href="resources.html" title="Hospital Resources"><span class="nav-icon">🏥</span><span
+                            class="nav-text"> Hospital Resources</span></a></li>
+            </ul>
+
+        </aside>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+
+            <header class="topbar">
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <button class="topbar-toggle-btn" onclick="toggleSidebar()" title="Toggle Sidebar">
+                        ☰
+                    </button>
+                    <div>
+                        <h2>Emergency Dispatch</h2>
+                        <p>Review patient emergency requests, dispatch ambulances, and resolve cases.</p>
+                    </div>
+                </div>
+
+                <div>
+                    <button class="profile logout-btn" onclick="handleLogout()"
+                        style="cursor: pointer; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: bold;">
+                        🚪 Logout
+                    </button>
+                </div>
+            </header>
+
+            <!-- WELCOME -->
+            <section class="welcome"
+                style="background: linear-gradient(to right, #171E57 0%, #24338F 25%, #2F5CA3 50%, #3B8DAE 75%, #2EBFB7 100%) !important; color: white !important;">
+                <h2>Emergency Dispatch Control Center 🚑</h2>
+                <p>Coordinate ambulance dispatch and track live emergency requests submitted from the Patient &amp; Doctor Portal.</p>
+            </section>
+
+            <!-- EMERGENCY DISPATCH QUEUE (Admin-Only Control Center) -->
+            <div class="admin-section" id="dispatchSection" style="margin-top: 26px;">
+                <h3 class="section-title">Emergency Dispatch Overview</h3>
+
+                <section class="stats dispatch-stats">
+                    <div class="stat-card dispatch-stat-card card-total">
+                        <h3>🚨 Total Emergencies</h3>
+                        <h1 id="emgTotal">05</h1>
+                        <p class="dispatch-badge badge-total">All reported cases</p>
+                    </div>
+
+                    <div class="stat-card dispatch-stat-card card-pending">
+                        <h3>⏳ Yet to Dispatch</h3>
+                        <h1 id="emgActive">02</h1>
+                        <p class="dispatch-badge badge-pending">Waiting for ambulance</p>
+                    </div>
+
+                    <div class="stat-card dispatch-stat-card card-dispatched">
+                        <h3>🚑 Ambulances Dispatched</h3>
+                        <h1 id="emgDispatched">02</h1>
+                        <p class="dispatch-badge badge-dispatched">Ambulance on the way</p>
+                    </div>
+
+                    <div class="stat-card dispatch-stat-card card-resolved">
+                        <h3>✅ Resolved Cases</h3>
+                        <h1 id="emgResolved">01</h1>
+                        <p class="dispatch-badge badge-resolved">Completed &amp; closed</p>
+                    </div>
+                </section>
+
+                <div class="emergency-filter-container">
+                    <div>
+                        <h2 class="section-title" style="margin-bottom: 4px;">Emergency Response Dispatch Queue</h2>
+                        <p class="dispatch-queue-subtitle">Patient &amp; doctor emergency requests appear here so you can assign an ambulance and mark cases resolved.</p>
+                    </div>
+                    <div class="emergency-filter-tabs">
+                        <button type="button" class="emg-tab-btn active" onclick="filterEmergencyView('all')" id="tabBtnAll">
+                            All Cases <span class="emg-tab-pill" id="countAll">0</span>
+                        </button>
+                        <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('pending')" id="tabBtnPending">
+                            ⏳ Yet to Dispatch <span class="emg-tab-pill pill-amber" id="countPending">0</span>
+                        </button>
+                        <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('dispatched')" id="tabBtnDispatched">
+                            🚑 Ambulance Dispatched <span class="emg-tab-pill pill-blue" id="countDispatched">0</span>
+                        </button>
+                        <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('resolved')" id="tabBtnResolved">
+                            ✅ Resolved &amp; Closed <span class="emg-tab-pill pill-green" id="countResolved">0</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SECTION 1: YET TO DISPATCH -->
+                <section class="emergency-section-card section-pending" id="sectionPending">
+                    <div class="emergency-section-header">
+                        <div class="emergency-section-title">
+                            <span class="section-icon">⏳</span>
+                            <div>
+                                <h3>Yet to Dispatch (Action Required)</h3>
+                                <p>New patient emergency incidents awaiting immediate ambulance assignment and dispatch</p>
+                            </div>
+                        </div>
+                        <span class="section-counter-badge badge-amber" id="badgePendingCount">0 Awaiting Dispatch</span>
+                    </div>
+                    <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Case ID</th>
+                                    <th>Emergency Type</th>
+                                    <th>Incident Location</th>
+                                    <th>Designated Hospital</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBodyPending"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- SECTION 2: AMBULANCE DISPATCHED -->
+                <section class="emergency-section-card section-dispatched" id="sectionDispatched">
+                    <div class="emergency-section-header">
+                        <div class="emergency-section-title">
+                            <span class="section-icon">🚑</span>
+                            <div>
+                                <h3>Ambulance Dispatched (On the Way)</h3>
+                                <p>Ambulances currently on the way to the incident location or receiving hospital</p>
+                            </div>
+                        </div>
+                        <span class="section-counter-badge badge-blue" id="badgeDispatchedCount">0 Dispatched</span>
+                    </div>
+                    <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Case ID</th>
+                                    <th>Emergency Type</th>
+                                    <th>Incident Location</th>
+                                    <th>Receiving Hospital</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBodyDispatched"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- SECTION 3: RESOLVED & CLOSED -->
+                <section class="emergency-section-card section-resolved" id="sectionResolved">
+                    <div class="emergency-section-header">
+                        <div class="emergency-section-title">
+                            <span class="section-icon">✅</span>
+                            <div>
+                                <h3>Resolved &amp; Closed Emergencies</h3>
+                                <p>Patient successfully delivered, emergency resolved, and medical handover complete</p>
+                            </div>
+                        </div>
+                        <span class="section-counter-badge badge-green" id="badgeResolvedCount">0 Closed</span>
+                    </div>
+                    <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Case ID</th>
+                                    <th>Emergency Type</th>
+                                    <th>Incident Location</th>
+                                    <th>Hospital</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Outcome</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBodyResolved"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+        </main>
+
+    </div>
+
+    <script src="js/script.js?v=21.0"></script>
+    <script src="js/accessibility.js?v=2.7"></script>
+
+</body>
+
+</html>

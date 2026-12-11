@@ -852,7 +852,7 @@ function renderEmergencyRows(cases, type, highlightedCaseId) {
     if (!Array.isArray(cases) || cases.length === 0) {
         var emptyText = "No cases in this category.";
         if (type === "pending") emptyText = "No pending emergencies awaiting dispatch.";
-        else if (type === "dispatched") emptyText = "No dispatched ambulance units en route.";
+        else if (type === "dispatched") emptyText = "No ambulances currently dispatched.";
         else if (type === "resolved") emptyText = "No resolved cases logged.";
         return `<tr><td colspan="7" class="empty-case-msg">${emptyText}</td></tr>`;
     }
@@ -987,7 +987,7 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
     var badgeResolvedCount = document.getElementById("badgeResolvedCount");
 
     if (badgePendingCount) badgePendingCount.textContent = `${pendingCases.length} Awaiting Dispatch`;
-    if (badgeDispatchedCount) badgeDispatchedCount.textContent = `${dispatchedCases.length} En Route`;
+    if (badgeDispatchedCount) badgeDispatchedCount.textContent = `${dispatchedCases.length} Dispatched`;
     if (badgeResolvedCount) badgeResolvedCount.textContent = `${resolvedCases.length} Closed`;
 
     // 4. Render Admin Dispatch Table Bodies

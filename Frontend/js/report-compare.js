@@ -1,17 +1,17 @@
 /**
- * MEDICHAIN Multi-Report Comparison & Health Progress Tracking
- * Supports 2-5 medical reports with biomarker extraction, SVG donut chart,
- * trend comparison table, and plain-language summary.
+- MEDICHAIN Multi-Report Comparison & Health Progress Tracking
+- Supports 2-5 medical reports with biomarker extraction, SVG donut chart,
+- trend comparison table, and plain-language summary.
  */
-(function(global) {
+(function (global) {
     "use strict";
 
     var MIN_REPORTS = 2;
     var MAX_REPORTS = 5;
 
     var reportSlots = [
-        { id: 1, label: "Report 1 (Earliest)", date: "", file: null, parsedData: null, metrics: null, sourceNote: "" },
-        { id: 2, label: "Report 2 (Latest)", date: "", file: null, parsedData: null, metrics: null, sourceNote: "" }
+        { id: 1, label: "Report 1 (Earliest)", file: null, parsedData: null, metrics: null, sourceNote: "" },
+        { id: 2, label: "Report 2 (Latest)", file: null, parsedData: null, metrics: null, sourceNote: "" }
     ];
     var nextSlotId = 3;
 
@@ -84,19 +84,16 @@
     var SAMPLE_PRESETS = [
         {
             label: "Baseline Checkup",
-            date: "2026-08-10",
             fileName: "blood_sugar_aug.pdf",
             metrics: { hemoglobin: 11.4, hba1c: 7.4, glucose: 148, bp_systolic: 142, bp_diastolic: 90, cholesterol: 232, ige: 145 }
         },
         {
             label: "Follow-Up Test",
-            date: "2026-10-05",
             fileName: "followup_panel_oct.pdf",
             metrics: { hemoglobin: 12.2, hba1c: 6.7, glucose: 124, bp_systolic: 132, bp_diastolic: 84, cholesterol: 210, ige: 118 }
         },
         {
             label: "Latest Report",
-            date: "2026-12-01",
             fileName: "recent_labs_dec.pdf",
             metrics: { hemoglobin: 13.1, hba1c: 6.1, glucose: 104, bp_systolic: 124, bp_diastolic: 80, cholesterol: 192, ige: 96 }
         }
@@ -116,7 +113,7 @@
         var container = document.getElementById("compareSlotsContainer");
         if (!container) return;
 
-        container.innerHTML = reportSlots.map(function(slot, idx) {
+        container.innerHTML = reportSlots.map(function (slot, idx) {
             var fileBadge = "";
             if (slot.file) {
                 fileBadge = '<span class="compare-file-pill">📄 ' + escapeHtmlSafe(slot.file.name) + "</span>";
@@ -138,8 +135,6 @@
                         <input type="text" class="emg-input compare-label-input" value="${escapeHtmlSafe(slot.label)}"
                             placeholder="Label (e.g. Jan Blood Test)"
                             onchange="updateSlotField(${slot.id}, 'label', this.value)">
-                        <input type="date" class="emg-input compare-date-input" value="${escapeHtmlSafe(slot.date)}"
-                            onchange="updateSlotField(${slot.id}, 'date', this.value)">
                     </div>
                     <label class="compare-upload-label">
                         <input type="file" accept=".pdf,.jpg,.jpeg,.png" onchange="handleCompareFileSelect(${slot.id}, this)">
@@ -160,7 +155,7 @@
     }
 
     function updateSlotField(slotId, field, value) {
-        var slot = reportSlots.find(function(s) { return s.id === slotId; });
+        var slot = reportSlots.find(function (s) { return s.id === slotId; });
         if (!slot) return;
         slot[field] = value;
     }
@@ -170,7 +165,6 @@
         reportSlots.push({
             id: nextSlotId++,
             label: "Report " + (reportSlots.length + 1),
-            date: "",
             file: null,
             parsedData: null,
             metrics: null,
@@ -181,12 +175,12 @@
 
     function removeComparisonSlot(slotId) {
         if (reportSlots.length <= MIN_REPORTS) return;
-        reportSlots = reportSlots.filter(function(s) { return s.id !== slotId; });
+        reportSlots = reportSlots.filter(function (s) { return s.id !== slotId; });
         renderComparisonSlots();
     }
 
     function handleCompareFileSelect(slotId, input) {
-        var slot = reportSlots.find(function(s) { return s.id === slotId; });
+        var slot = reportSlots.find(function (s) { return s.id === slotId; });
         if (!slot || !input || !input.files || !input.files.length) return;
         var file = input.files[0];
         slot.file = file;
@@ -200,11 +194,10 @@
     }
 
     function loadSampleComparisonReports() {
-        reportSlots = SAMPLE_PRESETS.map(function(preset, idx) {
+        reportSlots = SAMPLE_PRESETS.map(function (preset, idx) {
             return {
                 id: idx + 1,
                 label: preset.label,
-                date: preset.date,
                 file: null,
                 parsedData: { is_medical: true, sample: true },
                 metrics: Object.assign({}, preset.metrics),
@@ -233,7 +226,7 @@
         var extracted = {};
         var extractedCount = 0;
 
-        BIOMARKER_DEFS.forEach(function(def) {
+        BIOMARKER_DEFS.forEach(function (def) {
             for (var i = 0; i < def.patterns.length; i++) {
                 var match = combinedText.match(def.patterns[i]);
                 if (match && match[1]) {
@@ -247,7 +240,6 @@
             }
         });
 
-        // Deterministic fallback if uploaded scan/PDF didn't expose numeric lab values
         var usedFallback = false;
         if (extractedCount < 2) {
             usedFallback = true;
@@ -260,7 +252,7 @@
                 bp_diastolic: Math.round(88 - ratio * 8),
                 cholesterol: Math.round(224 - ratio * 26)
             };
-            Object.keys(fallbackBase).forEach(function(k) {
+            Object.keys(fallbackBase).forEach(function (k) {
                 if (extracted[k] === undefined) {
                     extracted[k] = fallbackBase[k];
                 }
@@ -285,7 +277,7 @@
                 if (resp.ok) {
                     return await resp.json();
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
         return null;
     }
@@ -336,7 +328,7 @@
         ];
 
         var offset = 0;
-        var circlesHtml = segments.map(function(seg) {
+        var circlesHtml = segments.map(function (seg) {
             if (seg.count <= 0) return "";
             var dash = (seg.count / total) * circumference;
             var circle = '<circle cx="70" cy="70" r="' + radius + '" fill="transparent" ' +
@@ -359,16 +351,16 @@
                     <text x="70" y="83" text-anchor="middle" class="donut-center-sub">Improved</text>
                 </svg>
                 <div class="compare-donut-legend">
-                    ${segments.map(function(seg) {
-                        var pct = Math.round((seg.count / total) * 100);
-                        return `
+                    ${segments.map(function (seg) {
+            var pct = Math.round((seg.count / total) * 100);
+            return `
                             <div class="legend-item">
                                 <span class="legend-dot" style="background: ${seg.color};"></span>
                                 <span class="legend-label">${escapeHtmlSafe(seg.label)}</span>
                                 <span class="legend-val">${seg.count} (${pct}%)</span>
                             </div>
                         `;
-                    }).join("")}
+        }).join("")}
                 </div>
             </div>
         `;
@@ -379,23 +371,19 @@
         var resultsEl = document.getElementById("comparisonResultsContainer");
         var runBtn = document.getElementById("runCompareBtn");
 
-        var readySlots = reportSlots.filter(function(s) {
+        var readySlots = reportSlots.filter(function (s) {
             return Boolean(s.file || s.metrics);
         });
 
         if (readySlots.length < MIN_REPORTS) {
             if (statusEl) {
-                statusEl.textContent = "Please upload or select at least 2 reports (or click Load Sample Reports).";
+                statusEl.textContent = "Please upload or select at least 2 reports.";
                 statusEl.style.color = "#b91c1c";
             }
             return;
         }
 
-        // Sort chronologically if dates are provided
-        var orderedSlots = readySlots.slice().sort(function(a, b) {
-            if (a.date && b.date) return a.date.localeCompare(b.date);
-            return a.id - b.id;
-        });
+        var orderedSlots = readySlots.slice();
 
         if (runBtn) {
             runBtn.disabled = true;
@@ -436,7 +424,7 @@
         var attentionCount = 0;
         var totalImprovementMagnitude = 0;
 
-        BIOMARKER_DEFS.forEach(function(def) {
+        BIOMARKER_DEFS.forEach(function (def) {
             var vStart = earliest.metrics ? earliest.metrics[def.key] : undefined;
             var vEnd = latest.metrics ? latest.metrics[def.key] : undefined;
             if (vStart === undefined || vEnd === undefined) return;
@@ -451,7 +439,7 @@
                 attentionCount++;
             }
 
-            var timelineValues = orderedSlots.map(function(s) {
+            var timelineValues = orderedSlots.map(function (s) {
                 var val = s.metrics && s.metrics[def.key] !== undefined ? s.metrics[def.key] : "-";
                 return '<span class="timeline-chip">' + escapeHtmlSafe(s.label) + ": <strong>" + val + "</strong></span>";
             }).join(" → ");
@@ -482,7 +470,7 @@
                 escapeHtmlSafe(earliest.label) + " and " + escapeHtmlSafe(latest.label) + ".";
         }
 
-        var tableRowsHtml = rows.map(function(r) {
+        var tableRowsHtml = rows.map(function (r) {
             var sign = r.pctChange > 0 ? "+" : "";
             var arrow = r.pctChange > 0.5 ? "↑" : (r.pctChange < -0.5 ? "↓" : "→");
             var statusClass = r.status === "Improved" ? "trend-improved" : (r.status === "Stable" ? "trend-stable" : "trend-attention");
@@ -558,7 +546,7 @@
         }
     }
 
-    document.addEventListener("DOMContentLoaded", function() {
+    document.addEventListener("DOMContentLoaded", function () {
         renderComparisonSlots();
     });
 

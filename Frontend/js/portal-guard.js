@@ -1,13 +1,13 @@
 /**
  * MEDICHAIN Dual-Portal Role Guard & Navigation Splitter
  * Separates MEDICHAIN into:
- *  1) Admin Portal (admin.html, resources.html)
+ *  1) Admin Portal (admin.html, dispatch.html, resources.html)
  *  2) Patient & Doctor Portal (dashboard.html, assistant.html, emergency.html, reports.html)
  */
 (function (global) {
     "use strict";
 
-    var ADMIN_PAGES = ["admin.html", "resources.html"];
+    var ADMIN_PAGES = ["admin.html", "dispatch.html", "resources.html"];
     var CLINICAL_PAGES = ["dashboard.html", "assistant.html", "emergency.html", "reports.html"];
 
     function getAuthData() {
@@ -45,7 +45,7 @@
 
         if (admin && CLINICAL_PAGES.indexOf(currentFile) !== -1) {
             if (currentFile === "emergency.html") {
-                window.location.replace("admin.html#dispatchSection");
+                window.location.replace("dispatch.html");
             } else {
                 window.location.replace("admin.html");
             }
@@ -61,14 +61,14 @@
         if (roleKey === "admin") {
             return [
                 '<li><a href="admin.html" class="' + (currentFile === "admin.html" ? "active" : "") + '" title="Admin Dashboard"><span class="nav-icon">⚙️</span><span class="nav-text"> Admin Dashboard</span></a></li>',
-                '<li><a href="admin.html#dispatchSection" title="Emergency Dispatch"><span class="nav-icon">🚑</span><span class="nav-text"> Emergency Dispatch</span></a></li>',
+                '<li><a href="dispatch.html" class="' + (currentFile === "dispatch.html" ? "active" : "") + '" title="Emergency Dispatch"><span class="nav-icon">🚑</span><span class="nav-text"> Emergency Dispatch</span></a></li>',
                 '<li><a href="resources.html" class="' + (currentFile === "resources.html" ? "active" : "") + '" title="Hospital Resources"><span class="nav-icon">🏥</span><span class="nav-text"> Hospital Resources</span></a></li>'
             ].join("");
         }
 
         return [
             '<li><a href="dashboard.html" class="' + (currentFile === "dashboard.html" ? "active" : "") + '" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text"> Dashboard</span></a></li>',
-            '<li><a href="assistant.html" class="' + (currentFile === "assistant.html" ? "active" : "") + '" title="AI Health Assistant"><span class="nav-icon">🩺</span><span class="nav-text"> AI Health Assistant</span></a></li>',
+            '<li><a href="assistant.html" class="' + (currentFile === "assistant.html" ? "active" : "") + '" title="AI Health Assistant"><span class="nav-icon">🤖</span><span class="nav-text"> AI Health Assistant</span></a></li>',
             '<li><a href="emergency.html" class="' + (currentFile === "emergency.html" ? "active" : "") + '" title="Emergency Coordination"><span class="nav-icon">🚨</span><span class="nav-text"> Emergency Coordination</span></a></li>',
             '<li><a href="reports.html" class="' + (currentFile === "reports.html" ? "active" : "") + '" title="Report Analysis"><span class="nav-icon">📄</span><span class="nav-text"> Report Analysis</span></a></li>'
         ].join("");

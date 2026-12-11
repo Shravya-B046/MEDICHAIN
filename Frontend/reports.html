@@ -15,7 +15,7 @@
             if (!auth) { window.location.replace("login.html"); }
         })();
     </script>
-    <script src="js/portal-guard.js?v=1.0"></script>
+    <script src="js/portal-guard.js?v=1.2"></script>
 </head>
 
 <body>
@@ -81,7 +81,7 @@
                 <br>
 
                 <input type="file" id="reportFile" accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Choose medical report file from File Explorer. Press Enter to browse, or press O for files and F for folder."
+                    aria-label="Choose medical report file. Press Spacebar for voice guide."
                     onchange="handleReportFileSelect(this)">
                 <input type="file" id="reportFolderFallback" webkitdirectory multiple style="display:none;"
                     onchange="handleFolderFallbackSelect(this)">
@@ -91,11 +91,6 @@
                 <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
                     <button type="button" id="analyzeBtn" onclick="analyzeReport()">
                         Analyze Report
-                    </button>
-                    <button type="button" id="browseExplorerBtn" onclick="openReportsFileExplorer(true, true)"
-                        style="background: #0f766e;"
-                        aria-label="Open File Explorer to select reports folder for voice selection">
-                        📁 Browse Reports Folder
                     </button>
                 </div>
 
@@ -119,20 +114,20 @@
                 <div class="compare-header-row">
                     <div>
                         <h2>📊 Multi-Report Comparison &amp; Health Progress</h2>
-                        <p>Upload or select 2–5 medical reports over time (blood tests, BP, diabetes/sugar) to visually track your health progress.</p>
+                        <p>Upload or select 2–5 medical reports over time (blood tests, BP, diabetes/sugar) to visually
+                            track your health progress.</p>
                     </div>
-                    <button type="button" class="compare-sample-btn" onclick="loadSampleComparisonReports()">
-                        ✨ Load Sample Reports (3)
-                    </button>
                 </div>
 
                 <div id="compareSlotsContainer" class="compare-slots-grid"></div>
 
                 <div class="compare-actions-row">
-                    <button type="button" id="addReportSlotBtn" class="compare-secondary-btn" onclick="addComparisonSlot()">
+                    <button type="button" id="addReportSlotBtn" class="compare-secondary-btn"
+                        onclick="addComparisonSlot()">
                         ➕ Add Report (Max 5)
                     </button>
-                    <button type="button" id="runCompareBtn" class="compare-primary-btn" onclick="runMultiReportComparison()">
+                    <button type="button" id="runCompareBtn" class="compare-primary-btn"
+                        onclick="runMultiReportComparison()">
                         📈 Compare Reports &amp; Track Progress
                     </button>
                     <span id="compareStatusText" class="compare-status-text"></span>
@@ -415,51 +410,19 @@
         }
 
         async function openReportsFileExplorer(preferFolder, fromUserGesture) {
-            // Reconnect saved folder handle if requested
-            if (window._a11yPendingExplorerAction === "reconnect" && _savedDirHandle) {
-                window._a11yPendingExplorerAction = null;
-            }
-            if (_savedDirHandle && preferFolder && fromUserGesture) {
-                try {
-                    var permCheck = await _savedDirHandle.queryPermission({ mode: "read" });
-                    if (permCheck === "prompt") {
-                        var granted = await _savedDirHandle.requestPermission({ mode: "read" });
-                        if (granted === "granted") {
-                            _voiceReportsList = await readReportsFromDirectoryHandle(_savedDirHandle);
-                            renderVoiceReportLibrary();
-                            listVoiceReports();
-                            return true;
-                        }
-                    }
-                } catch (e) { }
-            }
-
             if (!fromUserGesture && navigator.userActivation && !navigator.userActivation.isActive) {
-                window._a11yPendingExplorerAction = preferFolder ? "folder" : "files";
-                speakReportMsg("Press Spacebar once right now to open File Explorer.");
+                window._a11yPendingExplorerAction = "files";
+                speakReportMsg("Press Spacebar once right now to open File Explorer. Inside File Explorer, use the left panel for Desktop, Downloads, or Documents, click or arrow to your report file on the right, and click Open or press Enter to upload it.");
                 return false;
             }
 
             try {
-                if (preferFolder && typeof window.showDirectoryPicker === "function") {
-                    var dirHandle = await window.showDirectoryPicker({ mode: "read" });
-                    _savedDirHandle = dirHandle;
-                    await saveDirectoryHandle(dirHandle);
-                    _voiceReportsList = await readReportsFromDirectoryHandle(dirHandle);
-                    renderVoiceReportLibrary();
-                    if (!_voiceReportsList.length) {
-                        speakReportMsg("No PDF, JPG, or PNG reports found in that folder.");
-                    } else if (_voiceReportsList.length === 1) {
-                        await selectReportByIndex(0, false);
-                    } else {
-                        listVoiceReports();
-                    }
-                    return true;
-                }
+                speakReportMsg("Opening File Explorer. Look at the left panel for Desktop, Downloads, or Documents, select your PDF or image report file on the right, and click Open or press Enter to upload it. Then press Spacebar and say Click Analyze Report.");
+                await new Promise(function (resolve) { setTimeout(resolve, 450); });
 
-                if (!preferFolder && typeof window.showOpenFilePicker === "function") {
+                if (typeof window.showOpenFilePicker === "function") {
                     var handles = await window.showOpenFilePicker({
-                        multiple: true,
+                        multiple: false,
                         types: [{
                             description: "Medical Reports (PDF, PNG, JPG)",
                             accept: {
@@ -470,35 +433,26 @@
                         }]
                     });
                     if (!handles || !handles.length) return false;
-                    var loaded = [];
-                    for (var i = 0; i < handles.length; i++) {
-                        loaded.push({ name: handles[i].name, handle: handles[i], file: null });
-                    }
-                    _voiceReportsList = loaded;
-                    renderVoiceReportLibrary();
-                    if (loaded.length === 1) {
-                        await selectReportByIndex(0, false);
-                    } else {
-                        listVoiceReports();
+                    var pickedFile = await handles[0].getFile();
+                    if (pickedFile) {
+                        await assignFileToReportInput(pickedFile, false);
                     }
                     return true;
                 }
 
                 // Fallback for browsers without File System Access API
-                var fallbackEl = preferFolder
-                    ? document.getElementById("reportFolderFallback")
-                    : document.getElementById("reportFile");
+                var fallbackEl = document.getElementById("reportFile");
                 if (fallbackEl) {
                     fallbackEl.click();
                     return true;
                 }
             } catch (err) {
                 if (err && err.name === "AbortError") {
-                    speakReportMsg("File Explorer closed.");
+                    speakReportMsg("File Explorer closed. Press Spacebar anytime to try again.");
                     return false;
                 }
                 if (err && err.name === "SecurityError") {
-                    window._a11yPendingExplorerAction = preferFolder ? "folder" : "files";
+                    window._a11yPendingExplorerAction = "files";
                     speakReportMsg("Press Spacebar once right now to open File Explorer.");
                     return false;
                 }
