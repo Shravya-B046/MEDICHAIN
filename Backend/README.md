@@ -1,6 +1,6 @@
 # MEDICHAIN — Backend API
 
-Backend service for **MEDICHAIN: AI-Powered Intelligent Healthcare Coordination & Prediction Platform**, built with **FastAPI**, **Pydantic v2**, **SQLAlchemy 2.x**, **PostgreSQL**, and **Alembic**.
+Backend service for **MEDICHAIN: Context-Aware Intelligent Healthcare & Emergency Assistive System** *(Problem Statement: Context-Aware Intelligent Assistive System for Visually Impaired Individuals)*, built with **FastAPI**, **Pydantic v2**, **SQLAlchemy 2.x**, **PostgreSQL / SQLite**, and **Alembic**.
 
 ---
 
@@ -18,7 +18,8 @@ Backend/
 │   │   ├── hospital.py     # hospitals table
 │   │   ├── resource.py     # resources table (beds, ICU, staff)
 │   │   ├── emergency.py    # emergencies table (EMG cases)
-│   │   └── report.py       # report_audits table (privacy-compliant processing metadata)
+│   │   ├── report.py       # report_audits table (privacy-compliant processing metadata)
+│   │   └── user.py         # users table (Patient / Hospital Admin auth)
 │   │
 │   ├── schemas/            # Pydantic v2 request and response contracts
 │   │   ├── hospital.py
@@ -28,11 +29,12 @@ Backend/
 │   │   └── assistant.py
 │   │
 │   ├── routers/            # Feature endpoint routes (/api/...)
+│   │   ├── auth.py         # Registration, login, password reset, HMAC sessions (/api/auth)
 │   │   ├── hospitals.py    # CRUD for hospitals (/api/hospitals)
 │   │   ├── resources.py    # Resource tables and summary (/api/resources)
 │   │   ├── emergency.py    # Emergency coordination cases and metrics (/api/emergency)
 │   │   ├── reports.py      # Temporary report processing (/api/reports/upload)
-│   │   └── assistant.py    # AI Health Assistant chat (/api/assistant/chat)
+│   │   └── assistant.py    # AI Health Assistant chat & upload (/api/assistant/chat, /api/assistant/upload)
 │   │
 │   └── services/           # Business logic & external integrations
 │       ├── hospital_service.py   # Database queries for hospital administration
