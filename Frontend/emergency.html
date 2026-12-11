@@ -15,7 +15,6 @@
             if (!auth) { window.location.replace("login.html"); }
         })();
     </script>
-    <script src="js/portal-guard.js?v=1.0"></script>
     <script src="js/api.js"></script>
 </head>
 
@@ -71,7 +70,35 @@
             <section class="welcome"
                 style="background: linear-gradient(to right, #171E57 0%, #24338F 25%, #2F5CA3 50%, #3B8DAE 75%, #2EBFB7 100%) !important; color: white !important;">
                 <h1>Emergency Response Center</h1>
-                <p>Submit an emergency request with nearby hospital detection. Dispatches are coordinated by the Hospital Admin Portal.</p>
+                <p>Monitor emergency requests and coordinate hospital responses.</p>
+            </section>
+
+            <h2 class="section-title">Emergency Overview</h2>
+
+            <section class="stats">
+                <div class="stat-card">
+                    <h3 id="emgTotal">08</h3>
+                    <p>Total Emergencies</p>
+                    <p class="demo-label">Demo data</p>
+                </div>
+
+                <div class="stat-card">
+                    <h3 id="emgActive">03</h3>
+                    <p>Active Emergencies</p>
+                    <p class="demo-label">Demo data</p>
+                </div>
+
+                <div class="stat-card">
+                    <h3 id="emgDispatched">02</h3>
+                    <p>Ambulances Dispatched</p>
+                    <p class="demo-label">Demo data</p>
+                </div>
+
+                <div class="stat-card">
+                    <h3 id="emgResolved">05</h3>
+                    <p>Resolved Cases</p>
+                    <p class="demo-label">Demo data</p>
+                </div>
             </section>
 
             <!-- Log New Emergency Request Section -->
@@ -88,7 +115,7 @@
                     <div class="emg-form-row">
                         <div>
                             <label for="emgType" class="emg-field-label">Emergency Type *</label>
-                            <select id="emgType" required class="emg-input" onchange="handleEmergencyTypeChange(this.value)">
+                            <select id="emgType" required class="emg-input">
                                 <option value="">Select type...</option>
                                 <option value="Road Accident">Road Accident</option>
                                 <option value="Cardiac Emergency">Cardiac Emergency</option>
@@ -96,14 +123,7 @@
                                 <option value="Stroke Symptoms">Stroke Symptoms</option>
                                 <option value="Trauma / Fall">Trauma / Fall</option>
                                 <option value="General Acute Emergency">General Acute Emergency</option>
-                                <option value="Other">Other (Specify)</option>
                             </select>
-                            <div id="emgCustomTypeWrap" style="display: none; margin-top: 8px;">
-                                <label for="emgCustomType" class="emg-field-label">Specify Other Emergency *</label>
-                                <input type="text" id="emgCustomType" class="emg-input" maxlength="100"
-                                    placeholder="Type emergency (e.g. Burn Injury, Snake Bite, Poisoning)..."
-                                    aria-label="Specify your other emergency type by typing, or press Spacebar to speak">
-                            </div>
                         </div>
 
                         <div>
@@ -162,17 +182,44 @@
                 </form>
             </section>
 
-            <!-- Patient/Doctor Read-Only Request Status Tracker (Dispatch Actions live in Admin Portal) -->
-            <section class="emergency-section-card section-pending" id="patientSubmittedSection" style="display: none;">
+            <!-- Filter Tabs / Mode Switcher -->
+            <div class="emergency-filter-container">
+                <div>
+                    <h2 class="section-title" style="margin-bottom: 2px;">Emergency Response Coordination</h2>
+                    <p style="color: #64748b; font-size: 13px; margin: 0;">Categorized by dispatch stage and operational
+                        status.</p>
+                </div>
+                <div class="emergency-filter-tabs">
+                    <button type="button" class="emg-tab-btn active" onclick="filterEmergencyView('all')"
+                        id="tabBtnAll">
+                        All Cases <span class="emg-tab-pill" id="countAll">0</span>
+                    </button>
+                    <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('pending')"
+                        id="tabBtnPending">
+                        ⏳ Yet to Dispatch <span class="emg-tab-pill pill-amber" id="countPending">0</span>
+                    </button>
+                    <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('dispatched')"
+                        id="tabBtnDispatched">
+                        🚑 Ambulance Dispatched <span class="emg-tab-pill pill-blue" id="countDispatched">0</span>
+                    </button>
+                    <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('resolved')"
+                        id="tabBtnResolved">
+                        ✅ Resolved & Closed <span class="emg-tab-pill pill-green" id="countResolved">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- SECTION 1: YET TO DISPATCH -->
+            <section class="emergency-section-card section-pending" id="sectionPending">
                 <div class="emergency-section-header">
                     <div class="emergency-section-title">
-                        <span class="section-icon">📡</span>
+                        <span class="section-icon">⏳</span>
                         <div>
-                            <h3>My Submitted Emergency Requests</h3>
-                            <p id="patientSubmittedSubtitle">Requests forwarded to Hospital Admin Portal for ambulance assignment &amp; dispatch</p>
+                            <h3>Yet to Dispatch (Action Required)</h3>
+                            <p>New emergency incidents awaiting immediate ambulance assignment and dispatch</p>
                         </div>
                     </div>
-                    <span class="section-counter-badge badge-blue" id="badgePatientSubmittedCount">0 Submitted</span>
+                    <span class="section-counter-badge badge-amber" id="badgePendingCount">0 Pending</span>
                 </div>
                 <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
                     <table>
@@ -183,20 +230,129 @@
                                 <th>Incident Location</th>
                                 <th>Designated Hospital</th>
                                 <th>Priority</th>
-                                <th>Admin Dispatch Status</th>
+                                <th>Status</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
-                        <tbody id="tableBodyPatientSubmitted"></tbody>
+                        <tbody id="tableBodyPending">
+                            <tr>
+                                <td><strong>EMG004</strong></td>
+                                <td>Accident</td>
+                                <td>Surathkal</td>
+                                <td>City Hospital</td>
+                                <td><span class="status warning">High</span></td>
+                                <td><span class="status warning">In Progress</span></td>
+                                <td><button class="emg-btn-dispatch"
+                                        onclick="updateCaseStatus('EMG004', 'Ambulance Sent')">Dispatch 🚑</button></td>
+                            </tr>
+                        </tbody>
                     </table>
                 </div>
             </section>
 
+            <!-- SECTION 2: AMBULANCE DISPATCHED -->
+            <section class="emergency-section-card section-dispatched" id="sectionDispatched">
+                <div class="emergency-section-header">
+                    <div class="emergency-section-title">
+                        <span class="section-icon">🚑</span>
+                        <div>
+                            <h3>Ambulance Dispatched (En Route)</h3>
+                            <p>Ambulances actively en route to the incident scene or in transit to medical facilities
+                            </p>
+                        </div>
+                    </div>
+                    <span class="section-counter-badge badge-blue" id="badgeDispatchedCount">2 En Route</span>
+                </div>
+                <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Case ID</th>
+                                <th>Emergency Type</th>
+                                <th>Incident Location</th>
+                                <th>Receiving Hospital</th>
+                                <th>Priority</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBodyDispatched">
+                            <tr>
+                                <td><strong>EMG001</strong></td>
+                                <td>Road Accident</td>
+                                <td>Mangaluru</td>
+                                <td>City Hospital</td>
+                                <td><span class="status occupied">Critical</span></td>
+                                <td><span class="status warning">Ambulance Sent</span></td>
+                                <td><button class="emg-btn-resolve"
+                                        onclick="updateCaseStatus('EMG001', 'Resolved')">Resolve ✓</button></td>
+                            </tr>
+                            <tr>
+                                <td><strong>EMG002</strong></td>
+                                <td>Cardiac Emergency</td>
+                                <td>Bantwal</td>
+                                <td>General Hospital</td>
+                                <td><span class="status occupied">Critical</span></td>
+                                <td><span class="status warning">Ambulance Sent</span></td>
+                                <td><button class="emg-btn-resolve"
+                                        onclick="updateCaseStatus('EMG002', 'Resolved')">Resolve ✓</button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- SECTION 3: RESOLVED & CLOSED -->
+            <section class="emergency-section-card section-resolved" id="sectionResolved">
+                <div class="emergency-section-header">
+                    <div class="emergency-section-title">
+                        <span class="section-icon">✅</span>
+                        <div>
+                            <h3>Resolved & Closed Emergencies</h3>
+                            <p>Patient successfully delivered, emergency resolved, and medical handover complete</p>
+                        </div>
+                    </div>
+                    <span class="section-counter-badge badge-green" id="badgeResolvedCount">1 Resolved</span>
+                </div>
+                <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Case ID</th>
+                                <th>Emergency Type</th>
+                                <th>Incident Location</th>
+                                <th>Hospital</th>
+                                <th>Priority</th>
+                                <th>Status</th>
+                                <th>Outcome</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBodyResolved">
+                            <tr>
+                                <td><strong>EMG003</strong></td>
+                                <td>Medical Emergency</td>
+                                <td>Udupi</td>
+                                <td>District Hospital</td>
+                                <td><span class="status available">Medium</span></td>
+                                <td><span class="status available">Resolved</span></td>
+                                <td><span class="badge-status-closed">Closed ✓</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Hidden legacy tbody for backward compatibility -->
+            <table style="display: none;">
+                <tbody id="emergencyTableBody"></tbody>
+            </table>
+
         </main>
     </div>
 
-    <script src="js/api.js?v=16.0"></script>
-    <script src="js/script.js?v=20.0"></script>
-    <script src="js/accessibility.js?v=2.7"></script>
+    <script src="js/api.js?v=15.0"></script>
+    <script src="js/script.js?v=15.0"></script>
+    <script src="js/accessibility.js?v=2.4"></script>
 </body>
 
 </html>
