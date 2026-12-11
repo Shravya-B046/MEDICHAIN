@@ -67,7 +67,7 @@ function getApiClient() {
             fd.append("file", file);
             return this.request("/api/reports/upload", { method: "POST", body: fd });
         },
-        uploadAssistantFile: function(file, message, history, context, language) {
+        uploadAssistantFile: function (file, message, history, context, language) {
             var fd = new FormData();
             fd.append("file", file);
             if (message) fd.append("message", message);
@@ -1324,13 +1324,13 @@ function setHelperStatus(elId, message, type) {
 }
 
 function calculateHaversineKm(lat1, lon1, lat2, lon2) {
-    var toRad = function(deg) { return deg * (Math.PI / 180); };
+    var toRad = function (deg) { return deg * (Math.PI / 180); };
     var R = 6371;
     var dLat = toRad(lat2 - lat1);
     var dLon = toRad(lon2 - lon1);
     var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
     var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
 }
@@ -1372,9 +1372,9 @@ function fetchWithTimeout(url, options, timeoutMs) {
         return fetch(url, options || {});
     }
     var controller = new AbortController();
-    var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 3500);
+    var timer = setTimeout(function () { controller.abort(); }, timeoutMs || 3500);
     var opts = Object.assign({}, options || {}, { signal: controller.signal });
-    return fetch(url, opts).finally(function() { clearTimeout(timer); });
+    return fetch(url, opts).finally(function () { clearTimeout(timer); });
 }
 
 function getNearbyCacheKey(lat, lon) {
@@ -1398,7 +1398,7 @@ async function resolveReadableLocation(lat, lon, locInput, btn) {
                 if (bdcResp.ok) {
                     var bdc = await bdcResp.json();
                     var bdcParts = [bdc.locality, bdc.city, bdc.principalSubdivision, bdc.countryName].filter(Boolean);
-                    var uniqueParts = bdcParts.filter(function(item, idx) { return bdcParts.indexOf(item) === idx; });
+                    var uniqueParts = bdcParts.filter(function (item, idx) { return bdcParts.indexOf(item) === idx; });
                     var englishAddr = uniqueParts.join(", ");
                     if (englishAddr && !hasNonLatinScript(englishAddr)) {
                         readable = englishAddr;
@@ -1439,14 +1439,15 @@ async function detectCurrentLocation() {
     setHelperStatus("emgLocationStatus", '<span class="spinner"></span> Detecting your current location...', "loading");
 
     navigator.geolocation.getCurrentPosition(
-        function(position) {
+        function (position) {
             var lat = position.coords.latitude;
             var lon = position.coords.longitude;
+            lastGeocodedLocationQuery = "";
             // Fire hospital lookup and English address resolution IN PARALLEL for instant response
             fetchNearbyHospitals(lat, lon);
             resolveReadableLocation(lat, lon, locInput, btn);
         },
-        function(err) {
+        function (err) {
             var msg = "Unable to detect location. Please type your incident location manually.";
             if (err && err.code === 1) {
                 msg = "Location permission denied. Please allow location access or type your address manually.";
@@ -1456,14 +1457,126 @@ async function detectCurrentLocation() {
                 msg = "Location request timed out. Please try again or type manually.";
             }
             setHelperStatus("emgLocationStatus", msg, "error");
-            loadFallbackBackendHospitals("Showing registered hospitals. Allow GPS or type location for distance sorting.");
+            loadFallbackBackendHospitals("Showing registered hospitals. Allow GPS or type location for distance sorting.", locInput ? locInput.value : "", null, null);
             if (btn) {
                 btn.disabled = false;
                 btn.innerHTML = "📍 Use Current Location";
             }
         },
-        { enableHighAccuracy: false, timeout: 4000, maximumAge: 120000 }
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 }
     );
+}
+
+var LOCAL_PLACE_COORDS = [
+    { keys: ["mangaluru", "mangalore", "hampankatta", "state bank"], lat: 12.8698, lon: 74.8430 },
+    { keys: ["kadri", "kankanady", "falnir", "bendoor", "balmatta", "pumpwell"], lat: 12.8790, lon: 74.8595 },
+    { keys: ["bejai", "lalbagh", "ballalbagh", "kodialbail", "mannagudda"], lat: 12.8886, lon: 74.8419 },
+    { keys: ["surathkal", "nitk", "kulai", "panambur", "baikampady"], lat: 13.0108, lon: 74.7943 },
+    { keys: ["derlakatte", "thokkottu", "ullal", "konaje"], lat: 12.8115, lon: 74.8842 },
+    { keys: ["neermarga", "vamanjoor", "moodushedde", "bondel", "kavoor", "bajpe"], lat: 12.9056, lon: 74.9008 },
+    { keys: ["benjanapadavu", "bantwal", "bc road", "farangipete", "modankap"], lat: 12.8913, lon: 75.0345 },
+    { keys: ["puttur", "uppangala", "kabaka"], lat: 12.7596, lon: 75.2027 },
+    { keys: ["moodabidri", "moodbidri", "belthangady", "ujire"], lat: 13.0688, lon: 74.9935 },
+    { keys: ["udupi", "manipal", "kadiyali", "malpe"], lat: 13.3409, lon: 74.7421 },
+    { keys: ["kundapura", "karkala", "kaup"], lat: 13.6213, lon: 74.6901 },
+    { keys: ["kasaragod", "kasargod", "kumbla", "manjeshwar"], lat: 12.4996, lon: 74.9869 },
+    { keys: ["bengaluru", "bangalore", "mg road", "shivajinagar", "majestic"], lat: 12.9716, lon: 77.5946 },
+    { keys: ["indiranagar", "hal", "domlur", "cv raman nagar"], lat: 12.9784, lon: 77.6408 },
+    { keys: ["koramangala", "btm", "hsr", "jayanagar", "jp nagar"], lat: 12.9352, lon: 77.6245 },
+    { keys: ["whitefield", "marathahalli", "bellandur", "brookefield"], lat: 12.9698, lon: 77.7500 },
+    { keys: ["hebbal", "yelahanka", "malleswaram", "rajajinagar", "yeshwanthpur"], lat: 13.0358, lon: 77.5970 },
+    { keys: ["electronic city", "bommasandra", "bannerghatta"], lat: 12.8452, lon: 77.6602 },
+    { keys: ["mysuru", "mysore", "vijayanagar"], lat: 12.2958, lon: 76.6394 },
+    { keys: ["hassan", "sakleshpur", "chikkamagaluru"], lat: 13.0072, lon: 76.0962 },
+    { keys: ["hubballi", "hubli", "dharwad", "belagavi", "belgaum"], lat: 15.3647, lon: 75.1240 },
+    { keys: ["mumbai", "andheri", "bandra", "dadar", "colaba", "powai", "thane"], lat: 19.0760, lon: 72.8777 },
+    { keys: ["pune", "shivaji nagar", "kothrud", "hinjewadi", "wakad"], lat: 18.5204, lon: 73.8567 },
+    { keys: ["delhi", "new delhi", "connaught", "saket", "dwarka", "rohini"], lat: 28.6139, lon: 77.2090 },
+    { keys: ["hyderabad", "banjara hills", "jubilee hills", "gachibowli", "madhapur", "secunderabad"], lat: 17.3850, lon: 78.4867 },
+    { keys: ["chennai", "adyar", "t nagar", "anna nagar", "velachery", "guindy"], lat: 13.0827, lon: 80.2707 },
+    { keys: ["kochi", "ernakulam", "edappally", "kakkanad", "kaloor"], lat: 9.9312, lon: 76.2673 },
+    { keys: ["kolkata", "salt lake", "park street", "howrah"], lat: 22.5726, lon: 88.3639 }
+];
+
+var LOCAL_HOSPITAL_DIRECTORY = [
+    { name: "KMC Hospital, Ambedkar Circle", address: "Dr B R Ambedkar Circle, Hampankatta, Mangaluru", lat: 12.8736, lon: 74.8482 },
+    { name: "Father Muller Medical College Hospital", address: "Kankanady, Mangaluru", lat: 12.8648, lon: 74.8639 },
+    { name: "A.J. Hospital & Research Centre", address: "NH-66, Kuntikana, Bejai, Mangaluru", lat: 12.9006, lon: 74.8473 },
+    { name: "Unity Care & Health Centre", address: "Highlands, Falnir, Mangaluru", lat: 12.8673, lon: 74.8533 },
+    { name: "Indiana Hospital & Heart Institute", address: "Pumpwell, Mangaluru", lat: 12.8678, lon: 74.8726 },
+    { name: "Wenlock District Hospital", address: "Hampankatta, Mangaluru", lat: 12.8691, lon: 74.8427 },
+    { name: "Yenepoya Medical College Hospital", address: "Deralakatte, Mangaluru", lat: 12.8112, lon: 74.8835 },
+    { name: "K.S. Hegde Medical Academy Hospital (Justice K.S. Hegde)", address: "Deralakatte, Mangaluru", lat: 12.8056, lon: 74.8856 },
+    { name: "Srinivas Institute of Medical Sciences Hospital", address: "Mukka, Surathkal, Mangaluru", lat: 13.0273, lon: 74.7905 },
+    { name: "Padmavathi Hospital", address: "Surathkal, Mangaluru", lat: 12.9874, lon: 74.8017 },
+    { name: "Bantwal Taluk Government Hospital", address: "B.C. Road, Bantwal, Dakshina Kannada", lat: 12.8895, lon: 75.0352 },
+    { name: "Somayaji Hospital", address: "B.C. Road, Bantwal, Dakshina Kannada", lat: 12.8878, lon: 75.0331 },
+    { name: "Adarsha Hospital, Puttur", address: "Main Road, Puttur, Dakshina Kannada", lat: 12.7621, lon: 75.2036 },
+    { name: "Kasturba Hospital, Manipal", address: "Tiger Circle, Manipal, Udupi", lat: 13.3536, lon: 74.7867 },
+    { name: "Adarsha Hospital, Udupi", address: "Kadiyali, Udupi", lat: 13.3414, lon: 74.7524 },
+    { name: "Kasaragod General Hospital", address: "Taluk Office Road, Kasaragod", lat: 12.5015, lon: 74.9896 },
+    { name: "Manipal Hospital, Old Airport Road", address: "HAL Old Airport Road, Indiranagar, Bengaluru", lat: 12.9583, lon: 77.6488 },
+    { name: "St. John's Medical College Hospital", address: "Sarjapur Road, Koramangala, Bengaluru", lat: 12.9293, lon: 77.6208 },
+    { name: "Apollo Hospitals, Bannerghatta Road", address: "Bannerghatta Road, Bengaluru", lat: 12.8958, lon: 77.5985 },
+    { name: "Aster CMI Hospital", address: "Sahakara Nagar, Hebbal, Bengaluru", lat: 13.0543, lon: 77.5916 },
+    { name: "Manipal Hospital, Whitefield", address: "ITPL Main Road, Whitefield, Bengaluru", lat: 12.9854, lon: 77.7289 },
+    { name: "Narayana Health City", address: "Bommasandra, Electronic City, Bengaluru", lat: 12.8117, lon: 77.6946 },
+    { name: "JSS Hospital, Mysuru", address: "M.G. Road, Mysuru", lat: 12.2974, lon: 76.6525 },
+    { name: "Apollo BGS Hospitals, Mysuru", address: "Kuvempunagar, Mysuru", lat: 12.2889, lon: 76.6285 },
+    { name: "Lilavati Hospital & Research Centre", address: "Bandra West, Mumbai", lat: 19.0511, lon: 72.8291 },
+    { name: "Kokilaben Dhirubhai Ambani Hospital", address: "Andheri West, Mumbai", lat: 19.1312, lon: 72.8252 },
+    { name: "Ruby Hall Clinic", address: "Sassoon Road, Pune", lat: 18.5337, lon: 73.8772 },
+    { name: "AIIMS New Delhi", address: "Ansari Nagar, New Delhi", lat: 28.5672, lon: 77.2100 },
+    { name: "Max Super Speciality Hospital, Saket", address: "Press Enclave Road, Saket, New Delhi", lat: 28.5276, lon: 77.2123 },
+    { name: "Apollo Hospitals, Jubilee Hills", address: "Jubilee Hills, Hyderabad", lat: 17.4156, lon: 78.4126 },
+    { name: "KIMS Hospitals, Secunderabad", address: "Minister Road, Secunderabad, Hyderabad", lat: 17.4366, lon: 78.4851 },
+    { name: "Apollo Hospital, Greams Road", address: "Greams Lane, Chennai", lat: 13.0631, lon: 80.2518 },
+    { name: "MIOT International", address: "Manapakkam, Chennai", lat: 13.0211, lon: 80.1846 },
+    { name: "Aster Medcity", address: "Cheranalloor, Kochi", lat: 10.0442, lon: 76.2764 },
+    { name: "Amrita Hospital, Kochi", address: "Edappally, Kochi", lat: 10.0329, lon: 76.2923 },
+    { name: "Apollo Multispeciality Hospitals, Kolkata", address: "Canal Circular Road, Kolkata", lat: 22.5745, lon: 88.4017 }
+];
+
+function resolveLocalPlaceCoords(query) {
+    var lower = (query || "").toLowerCase();
+    if (!lower) return null;
+    for (var i = 0; i < LOCAL_PLACE_COORDS.length; i++) {
+        var entry = LOCAL_PLACE_COORDS[i];
+        for (var j = 0; j < entry.keys.length; j++) {
+            if (lower.indexOf(entry.keys[j]) !== -1) {
+                return { lat: entry.lat, lon: entry.lon };
+            }
+        }
+    }
+    return null;
+}
+
+async function queryNominatimGeocode(trimmed) {
+    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&q=" + encodeURIComponent(trimmed) + "&limit=1&accept-language=en";
+    var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 4000);
+    if (!resp.ok) throw new Error("Nominatim geocode HTTP " + resp.status);
+    var results = await resp.json();
+    if (Array.isArray(results) && results.length > 0) {
+        var lat = parseFloat(results[0].lat);
+        var lon = parseFloat(results[0].lon);
+        if (!isNaN(lat) && !isNaN(lon)) return { lat: lat, lon: lon };
+    }
+    throw new Error("Nominatim empty");
+}
+
+async function queryPhotonGeocode(trimmed) {
+    var url = "https://photon.komoot.io/api/?q=" + encodeURIComponent(trimmed) + "&limit=1&lang=en";
+    var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 4000);
+    if (!resp.ok) throw new Error("Photon geocode HTTP " + resp.status);
+    var data = await resp.json();
+    var features = Array.isArray(data && data.features) ? data.features : [];
+    if (features.length > 0 && features[0].geometry && Array.isArray(features[0].geometry.coordinates)) {
+        var coords = features[0].geometry.coordinates;
+        var lon = parseFloat(coords[0]);
+        var lat = parseFloat(coords[1]);
+        if (!isNaN(lat) && !isNaN(lon)) return { lat: lat, lon: lon };
+    }
+    throw new Error("Photon geocode empty");
 }
 
 async function geocodeManualLocationAndFetchHospitals(query) {
@@ -1471,35 +1584,37 @@ async function geocodeManualLocationAndFetchHospitals(query) {
     if (trimmed.length < 3 || trimmed === lastGeocodedLocationQuery) return;
     lastGeocodedLocationQuery = trimmed;
 
-    setHelperStatus("emgHospitalStatus", '<span class="spinner"></span> Finding nearby hospitals...', "loading");
+    setHelperStatus("emgHospitalStatus", '<span class="spinner"></span> Finding nearby hospitals for "' + escapeHtml(trimmed) + '"...', "loading");
     try {
-        var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&q=" + encodeURIComponent(trimmed) + "&limit=1&accept-language=en";
-        var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 3500);
-        if (!resp.ok) throw new Error("Geocoding failed");
-        var results = await resp.json();
-        if (Array.isArray(results) && results.length > 0) {
-            var lat = parseFloat(results[0].lat);
-            var lon = parseFloat(results[0].lon);
-            if (!isNaN(lat) && !isNaN(lon)) {
-                await fetchNearbyHospitals(lat, lon);
-                return;
-            }
+        var geoPromise = (typeof Promise.any === "function")
+            ? Promise.any([queryNominatimGeocode(trimmed), queryPhotonGeocode(trimmed)])
+            : queryNominatimGeocode(trimmed);
+        var coords = await geoPromise;
+        if (coords && !isNaN(coords.lat) && !isNaN(coords.lon)) {
+            await fetchNearbyHospitals(coords.lat, coords.lon, trimmed);
+            return;
         }
-        await loadFallbackBackendHospitals("Address coordinates not found. Showing registered hospitals or enter manually.");
     } catch (err) {
-        console.warn("[Emergency Location] Manual geocode error:", err);
-        await loadFallbackBackendHospitals("Could not reach map lookup. Showing registered hospitals or enter manually.");
+        console.warn("[Emergency Location] Online geocode unavailable, checking local coordinates:", err);
     }
+
+    var localCoords = resolveLocalPlaceCoords(trimmed);
+    if (localCoords) {
+        await fetchNearbyHospitals(localCoords.lat, localCoords.lon, trimmed);
+        return;
+    }
+
+    await loadFallbackBackendHospitals("No map match for \"" + escapeHtml(trimmed) + "\". Showing registered hospitals — select or type your local hospital.", trimmed, null, null);
 }
 
 async function queryPhotonHospitals(lat, lon) {
-    var url = "https://photon.komoot.io/api/?q=hospital&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon) + "&limit=15&lang=en";
-    var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 3200);
+    var url = "https://photon.komoot.io/api/?q=hospital&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon) + "&limit=18&lang=en";
+    var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 6000);
     if (!resp.ok) throw new Error("Photon HTTP " + resp.status);
     var data = await resp.json();
     var features = Array.isArray(data && data.features) ? data.features : [];
     var results = [];
-    features.forEach(function(f) {
+    features.forEach(function (f) {
         var props = f.properties || {};
         var coords = f.geometry && f.geometry.coordinates;
         if (!coords || coords.length < 2) return;
@@ -1522,22 +1637,22 @@ async function queryPhotonHospitals(lat, lon) {
     return results;
 }
 
-async function queryOverpassHospitals(lat, lon) {
-    var overpassQuery = "[out:json][timeout:4];nwr[\"amenity\"=\"hospital\"](around:10000," + lat + "," + lon + ");out center 18;";
+async function queryOverpassEndpoint(endpointUrl, lat, lon) {
+    var overpassQuery = "[out:json][timeout:7];nwr[\"amenity\"=\"hospital\"](around:10000," + lat + "," + lon + ");out center 20;";
     var resp = await fetchWithTimeout(
-        "https://overpass-api.de/api/interpreter",
+        endpointUrl,
         {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
             body: "data=" + encodeURIComponent(overpassQuery)
         },
-        3500
+        7500
     );
     if (!resp.ok) throw new Error("Overpass API HTTP " + resp.status);
     var data = await resp.json();
     var elements = Array.isArray(data && data.elements) ? data.elements : [];
     var results = [];
-    elements.forEach(function(el) {
+    elements.forEach(function (el) {
         var tags = el.tags || {};
         var name = (tags["name:en"] || tags.name || "").trim();
         if (!name) return;
@@ -1556,21 +1671,33 @@ async function queryOverpassHospitals(lat, lon) {
     return results;
 }
 
+async function queryOverpassHospitals(lat, lon) {
+    var endpoints = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter"
+    ];
+    if (typeof Promise.any === "function") {
+        return Promise.any(endpoints.map(function (url) { return queryOverpassEndpoint(url, lat, lon); }));
+    }
+    return queryOverpassEndpoint(endpoints[0], lat, lon);
+}
+
 function normalizeHospitalResults(list) {
     var seenNames = {};
-    list.forEach(function(item) {
+    list.forEach(function (item) {
         if (!item || !item.name) return;
         var key = item.name.toLowerCase();
         if (!seenNames[key] || item.distanceKm < seenNames[key].distanceKm) {
             seenNames[key] = item;
         }
     });
-    var parsed = Object.keys(seenNames).map(function(k) { return seenNames[k]; });
-    parsed.sort(function(a, b) { return a.distanceKm - b.distanceKm; });
+    var parsed = Object.keys(seenNames).map(function (k) { return seenNames[k]; });
+    parsed.sort(function (a, b) { return a.distanceKm - b.distanceKm; });
     return parsed.slice(0, 10);
 }
 
-async function fetchNearbyHospitals(lat, lon) {
+async function fetchNearbyHospitals(lat, lon, queryText) {
+    var activeLocText = queryText || ((document.getElementById("emgLocation") && document.getElementById("emgLocation").value) || "").trim();
     // 1. Instant cache check (<10ms)
     try {
         var cachedRaw = sessionStorage.getItem(getNearbyCacheKey(lat, lon));
@@ -1578,7 +1705,7 @@ async function fetchNearbyHospitals(lat, lon) {
             var cached = JSON.parse(cachedRaw);
             if (cached && cached.ts && (Date.now() - cached.ts) < 300000 && Array.isArray(cached.items) && cached.items.length > 0) {
                 nearbyHospitalsCache = cached.items;
-                renderNearbyHospitals(cached.items);
+                renderNearbyHospitals(cached.items, false);
                 return;
             }
         }
@@ -1596,7 +1723,7 @@ async function fetchNearbyHospitals(lat, lon) {
         var parsed = normalizeHospitalResults(rawList);
 
         if (parsed.length === 0) {
-            await loadFallbackBackendHospitals("No hospitals found within 10 km on map. Enter hospital name manually.");
+            await loadFallbackBackendHospitals("No hospitals found within 10 km on map. Enter hospital name manually.", activeLocText, lat, lon);
             return;
         }
 
@@ -1605,30 +1732,91 @@ async function fetchNearbyHospitals(lat, lon) {
         } catch (_) { }
 
         nearbyHospitalsCache = parsed;
-        renderNearbyHospitals(parsed);
+        renderNearbyHospitals(parsed, false);
     } catch (err) {
-        console.warn("[Emergency Hospitals] Fast map race timed out or unavailable, using registered hospitals:", err);
-        await loadFallbackBackendHospitals("Showing registered hospitals for fast dispatch.");
+        console.warn("[Emergency Hospitals] Fast map race timed out or unavailable, using location-matched directory:", err);
+        await loadFallbackBackendHospitals("Showing nearby hospitals for your location.", activeLocText, lat, lon);
     }
 }
 
-async function loadFallbackBackendHospitals(emptyMessage) {
+async function loadFallbackBackendHospitals(emptyMessage, queryText, lat, lon) {
+    var locQuery = (queryText || ((document.getElementById("emgLocation") && document.getElementById("emgLocation").value) || "")).trim();
+    var targetLat = (typeof lat === "number" && !isNaN(lat)) ? lat : null;
+    var targetLon = (typeof lon === "number" && !isNaN(lon)) ? lon : null;
+
+    if (targetLat === null || targetLon === null) {
+        var resolvedLocal = resolveLocalPlaceCoords(locQuery);
+        if (resolvedLocal) {
+            targetLat = resolvedLocal.lat;
+            targetLon = resolvedLocal.lon;
+        }
+    }
+
+    var backendMapped = [];
     try {
         var client = getApiClient();
         var hospitals = await client.getHospitals();
         if (Array.isArray(hospitals) && hospitals.length > 0) {
-            var mapped = hospitals.map(function(h) {
+            backendMapped = hospitals.map(function (h) {
+                var regCoords = resolveLocalPlaceCoords(h.location || h.name || "");
                 return {
                     name: h.name,
-                    distanceKm: null,
+                    distanceKm: (targetLat !== null && regCoords) ? calculateHaversineKm(targetLat, targetLon, regCoords.lat, regCoords.lon) : null,
                     address: h.location || "Registered platform hospital"
                 };
             });
-            nearbyHospitalsCache = mapped;
-            renderNearbyHospitals(mapped, true);
+        }
+    } catch (_) { }
+
+    // 1. If coordinates are known, rank regional hospitals + registered hospitals by real distance
+    if (targetLat !== null && targetLon !== null) {
+        var dirCandidates = LOCAL_HOSPITAL_DIRECTORY.map(function (h) {
+            return {
+                name: h.name,
+                distanceKm: calculateHaversineKm(targetLat, targetLon, h.lat, h.lon),
+                address: h.address
+            };
+        });
+        var combined = dirCandidates.concat(backendMapped.filter(function (b) { return b.distanceKm !== null; }));
+        var nearby = combined.filter(function (h) { return h.distanceKm <= 60; });
+        if (nearby.length > 0) {
+            var sortedNearby = normalizeHospitalResults(nearby);
+            nearbyHospitalsCache = sortedNearby;
+            renderNearbyHospitals(sortedNearby, false);
             return;
         }
-    } catch (_) {}
+    }
+
+    // 2. If text location matches any hospital address/name in directory or backend, prioritize those
+    if (locQuery.length >= 3) {
+        var tokens = locQuery.toLowerCase().split(/[\s,]+/).filter(function (t) { return t.length >= 3; });
+        var allCandidates = LOCAL_HOSPITAL_DIRECTORY.concat(backendMapped);
+        var textMatches = allCandidates.filter(function (h) {
+            var hay = ((h.name || "") + " " + (h.address || "")).toLowerCase();
+            return tokens.some(function (tok) { return hay.indexOf(tok) !== -1; });
+        });
+        if (textMatches.length > 0) {
+            var deduped = [];
+            var seen = {};
+            textMatches.forEach(function (h) {
+                var k = h.name.toLowerCase();
+                if (!seen[k]) {
+                    seen[k] = true;
+                    deduped.push({ name: h.name, distanceKm: null, address: h.address });
+                }
+            });
+            nearbyHospitalsCache = deduped.slice(0, 8);
+            renderNearbyHospitals(nearbyHospitalsCache, false);
+            return;
+        }
+    }
+
+    // 3. Final fallback: registered hospitals (without falsely claiming City Hospital is nearest for an unmatched city)
+    if (backendMapped.length > 0) {
+        nearbyHospitalsCache = backendMapped;
+        renderNearbyHospitals(backendMapped, true, locQuery);
+        return;
+    }
 
     nearbyHospitalsCache = [];
     var hospSelect = document.getElementById("emgHospitalSelect");
@@ -1638,7 +1826,9 @@ async function loadFallbackBackendHospitals(emptyMessage) {
     setHelperStatus("emgHospitalStatus", emptyMessage || "No nearby hospitals found. Please type one manually.", "error");
 }
 
-function renderNearbyHospitals(hospitals, isFallbackList) {
+var lastAnnouncedHospitalName = "";
+
+function renderNearbyHospitals(hospitals, isFallbackList, unmatchedLocationText) {
     var hospInput = document.getElementById("emgHospital");
     var hospSelect = document.getElementById("emgHospitalSelect");
     var container = document.getElementById("nearbyHospitalsContainer");
@@ -1649,7 +1839,7 @@ function renderNearbyHospitals(hospitals, isFallbackList) {
     if (!listEl || !container || !hospSelect) return;
 
     hospSelect.innerHTML = '<option value="">-- Choose from ' + hospitals.length + (isFallbackList ? " registered" : " nearby") + " hospitals --</option>";
-    hospitals.forEach(function(h) {
+    hospitals.forEach(function (h) {
         var opt = document.createElement("option");
         opt.value = h.name;
         var distLabel = h.distanceKm !== null && h.distanceKm !== undefined ? " (" + h.distanceKm.toFixed(1) + " km)" : "";
@@ -1658,7 +1848,7 @@ function renderNearbyHospitals(hospitals, isFallbackList) {
     });
     hospSelect.style.display = "block";
 
-    listEl.innerHTML = hospitals.map(function(h, idx) {
+    listEl.innerHTML = hospitals.map(function (h, idx) {
         var distText = h.distanceKm !== null && h.distanceKm !== undefined ? h.distanceKm.toFixed(1) + " km" : "Registered";
         var closestBadge = (!isFallbackList && idx === 0) ? '<span class="nearby-hospital-badge">Nearest Match</span>' : "";
         return `
@@ -1674,19 +1864,42 @@ function renderNearbyHospitals(hospitals, isFallbackList) {
     }).join("");
 
     if (countEl) {
-        countEl.textContent = hospitals.length + (isFallbackList ? " registered" : " within 10 km");
+        countEl.textContent = hospitals.length + (isFallbackList ? " registered" : " nearby matches");
     }
     container.style.display = "block";
 
+    var hasUnmatchedForeignLocation = Boolean(isFallbackList && unmatchedLocationText && unmatchedLocationText.length >= 3);
     var isCritical = priorityEl && priorityEl.value === "Critical";
     var currentVal = hospInput ? hospInput.value.trim() : "";
-    if (!currentVal || currentVal === lastSelectedAutoHospital || isCritical) {
+
+    if (!hasUnmatchedForeignLocation && (!currentVal || currentVal === lastSelectedAutoHospital || isCritical)) {
         selectNearbyHospital(0, true);
+    } else if (hasUnmatchedForeignLocation && currentVal === lastSelectedAutoHospital && hospInput) {
+        hospInput.value = "";
+        lastSelectedAutoHospital = "";
     }
 
     var nearest = hospitals[0];
     var nearestDist = nearest.distanceKm !== null && nearest.distanceKm !== undefined ? " (" + nearest.distanceKm.toFixed(1) + " km)" : "";
-    setHelperStatus("emgHospitalStatus", (isFallbackList ? "Showing registered hospitals. " : "Found " + hospitals.length + " hospitals nearby. ") + "Nearest: " + escapeHtml(nearest.name) + nearestDist + ".", "success");
+    var statusText = hasUnmatchedForeignLocation
+        ? ('Could not find exact map coordinates for "' + escapeHtml(unmatchedLocationText) + '". Showing registered hospitals or type your local hospital.')
+        : ((isFallbackList ? "Showing registered hospitals. " : "Found " + hospitals.length + " hospitals nearby. ") + "Nearest: " + escapeHtml(nearest.name) + nearestDist + ".");
+    setHelperStatus("emgHospitalStatus", statusText, hasUnmatchedForeignLocation ? "error" : "success");
+
+    // Visually impaired voice feedback when nearby hospital is matched
+    var isA11yActive = document.body.classList.contains("a11y-mode") || localStorage.getItem("medichain_mode") === "a11y";
+    if (isA11yActive && window.MedichainA11y && typeof window.MedichainA11y.speakText === "function") {
+        var announceKey = hasUnmatchedForeignLocation ? ("unmatched:" + unmatchedLocationText) : nearest.name;
+        if (announceKey !== lastAnnouncedHospitalName) {
+            lastAnnouncedHospitalName = announceKey;
+            var spokenHospitalMsg = hasUnmatchedForeignLocation
+                ? ("Could not find map coordinates for " + unmatchedLocationText + ". Please speak or type your local hospital name.")
+                : ("Nearest hospital selected: " + nearest.name + (nearest.distanceKm !== null && nearest.distanceKm !== undefined ? ", " + nearest.distanceKm.toFixed(1) + " kilometers away" : "") + ".");
+            setTimeout(function () {
+                try { window.MedichainA11y.speakText(spokenHospitalMsg); } catch (_) { }
+            }, 600);
+        }
+    }
 }
 
 function selectNearbyHospital(index, isAuto) {
@@ -1700,7 +1913,7 @@ function selectNearbyHospital(index, isAuto) {
     if (isAuto) lastSelectedAutoHospital = hospital.name;
 
     var cards = document.querySelectorAll(".nearby-hospital-card");
-    cards.forEach(function(card, idx) {
+    cards.forEach(function (card, idx) {
         if (idx === index) card.classList.add("selected");
         else card.classList.remove("selected");
     });
@@ -1711,9 +1924,9 @@ function handleHospitalDropdownChange(selectedName) {
     if (hospInput && selectedName) {
         hospInput.value = selectedName;
     }
-    var idx = nearbyHospitalsCache.findIndex(function(h) { return h.name === selectedName; });
+    var idx = nearbyHospitalsCache.findIndex(function (h) { return h.name === selectedName; });
     var cards = document.querySelectorAll(".nearby-hospital-card");
-    cards.forEach(function(card, i) {
+    cards.forEach(function (card, i) {
         if (i === idx) card.classList.add("selected");
         else card.classList.remove("selected");
     });
@@ -1730,30 +1943,30 @@ function setupEmergencyLocationListeners() {
     var locInput = document.getElementById("emgLocation");
     var hospInput = document.getElementById("emgHospital");
     if (locInput) {
-        locInput.addEventListener("input", function() {
+        locInput.addEventListener("input", function () {
             clearTimeout(emgLocationDebounceTimer);
             var val = locInput.value;
-            emgLocationDebounceTimer = setTimeout(function() {
+            emgLocationDebounceTimer = setTimeout(function () {
                 geocodeManualLocationAndFetchHospitals(val);
             }, 450);
         });
-        locInput.addEventListener("change", function() {
+        locInput.addEventListener("change", function () {
             clearTimeout(emgLocationDebounceTimer);
             geocodeManualLocationAndFetchHospitals(locInput.value);
         });
     }
     if (hospInput) {
-        hospInput.addEventListener("input", function() {
+        hospInput.addEventListener("input", function () {
             var val = hospInput.value.trim().toLowerCase();
             var hospSelect = document.getElementById("emgHospitalSelect");
-            var matchedIdx = nearbyHospitalsCache.findIndex(function(h) {
+            var matchedIdx = nearbyHospitalsCache.findIndex(function (h) {
                 return h.name.toLowerCase() === val;
             });
             if (hospSelect) {
                 hospSelect.value = matchedIdx >= 0 ? nearbyHospitalsCache[matchedIdx].name : "";
             }
             var cards = document.querySelectorAll(".nearby-hospital-card");
-            cards.forEach(function(card, i) {
+            cards.forEach(function (card, i) {
                 if (i === matchedIdx) card.classList.add("selected");
                 else card.classList.remove("selected");
             });

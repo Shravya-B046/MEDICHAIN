@@ -498,7 +498,8 @@
     // -------------------------------------------------------------------------
     // 4. SPACEBAR UNIVERSAL VOICE ROUTER & PROMPT NAVIGATION
     // -------------------------------------------------------------------------
-    function detectNavigationTarget(text) {
+    function detectNavigationTarget(text, options) {
+        options = options || {};
         var lower = (text || "").toLowerCase().replace(/[.,!?]+$/g, "").trim();
         if (!lower) return null;
 
@@ -548,9 +549,10 @@
         var wordCount = lower.split(/\s+/).length;
         var hasNavIntent = /\b(navigate(\s+me)?\s+to|go\s+(back\s+)?to|take\s+me\s+to|bring\s+me\s+to|switch\s+to|move\s+to|redirect(\s+me)?\s+to|open(\s+up)?|show(\s+me)?|visit)\b/.test(lower);
 
-        // Distinguish clinical medical questions (e.g., "What should I do in chest pain emergency?") from website tasks
+        // Distinguish clinical medical questions (or any chat query without explicit nav intent) from website tasks
         var isClinicalQuestion = /^(what\s+is|what\s+are|what\s+should|why\s+|explain\s+my|symptoms\s+of|side\s+effects\s+of|dosage\s+of|tell\s+me\s+about\s+(paracetamol|metformin|fever|dehydration|cough))\b/.test(lower) && !hasNavIntent;
         if (isClinicalQuestion) return null;
+        if (options.chatContext && !hasNavIntent) return null;
 
         for (var w = 0; w < websiteTaskRoutes.length; w++) {
             if (websiteTaskRoutes[w].re.test(lower)) {
@@ -644,8 +646,8 @@
         }
 
         // 5. Small commands asking "what is happening" / page status / summary / repeat
-        if (/\b(what is happening|what's happening|whats happening|what is going on|what's going on|what does this page do|what can i do|tell me what is here|explain this page|what is medichain)\b/.test(lower) ||
-            /^(read|read page|read summary|read screen|read report|read result|summary|status|repeat|read again)$/.test(lower)) {
+        if (/\b(what is happening|what's happening|whats happening|what is going on|what's going on|what does this page do|what can i do (here|on this page|in this tab|on this screen)|tell me what is here|explain this page|what is medichain)\b/.test(lower) ||
+            /^(what can i do|read|read page|read summary|read screen|read report|read result|summary|status|repeat|read again)$/.test(lower)) {
             playTone("nav");
             explainWhatIsHappening();
             return true;
@@ -687,7 +689,7 @@
 
         // 8. Website Navigation / Task Questions ("navigate me to...", "where can I upload report?", etc.)
         var currentKey = getCurrentPageKey();
-        var navTarget = detectNavigationTarget(lower);
+        var navTarget = detectNavigationTarget(lower, options);
         if (navTarget) {
             var isAdminUser = getPortalRoleKey() === "admin";
             var isAdminTarget = navTarget.url.indexOf("admin") === 0 || navTarget.url.indexOf("resources") === 0;
