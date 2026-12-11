@@ -636,16 +636,45 @@
             submitBtn.disabled = true;
 
             try {
-                if (isRegister) {
-                    const res = await fetch(`${AUTH_API}/register`, {
+                const controller = new AbortController();
+                const authTimeout = setTimeout(() => controller.abort(), 10000);
+                try {
+                    if (isRegister) {
+                        const res = await fetch(`${AUTH_API}/register`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            signal: controller.signal,
+                            body: JSON.stringify({
+                                email,
+                                password,
+                                full_name: fullName,
+                                role: config.title
+                            })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                            showAlert(
+                                extractApiError(
+                                    data,
+                                    "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and password."
+                                ),
+                                "error"
+                            );
+                            return;
+                        }
+
+                        setAuthMode("login");
+                        document.getElementById("email").value = email;
+                        document.getElementById("password").value = "";
+                        showAlert(data.message || "Account registered! Please sign in with your Gmail and password.", "success");
+                        return;
+                    }
+
+                    const res = await fetch(`${AUTH_API}/login`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                            email,
-                            password,
-                            full_name: fullName,
-                            role: config.title
-                        })
+                        signal: controller.signal,
+                        body: JSON.stringify({ email, password, role: config.title })
                     });
                     const data = await res.json();
                     if (!res.ok) {
@@ -658,30 +687,6 @@
                         );
                         return;
                     }
-
-                    setAuthMode("login");
-                    document.getElementById("email").value = email;
-                    document.getElementById("password").value = "";
-                    showAlert(data.message || "Account registered! Please sign in with your Gmail and password.", "success");
-                    return;
-                }
-
-                const res = await fetch(`${AUTH_API}/login`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email, password, role: config.title })
-                });
-                const data = await res.json();
-                if (!res.ok) {
-                    showAlert(
-                        extractApiError(
-                            data,
-                            "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and password."
-                        ),
-                        "error"
-                    );
-                    return;
-                }
 
                 const userData = {
                     email: data.user.email,
@@ -715,8 +720,14 @@
                 setTimeout(() => {
                     window.location.href = config.redirect;
                 }, 800);
+                } finally {
+                    clearTimeout(authTimeout);
+                }
             } catch (err) {
-                showAlert("Unable to reach authentication server. Please ensure the backend is running.", "error");
+                const msg = (err && err.name === "AbortError")
+                    ? "Authentication request timed out. Please restart the backend server (cd D:\\Hachathon\\MEDICHAIN\\Backend; python main.py)."
+                    : "Unable to reach authentication server. Please ensure the backend is running.";
+                showAlert(msg, "error");
             } finally {
                 btnText.style.display = "inline";
                 btnSpinner.style.display = "none";

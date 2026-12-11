@@ -46,6 +46,18 @@ EMERGENCY_PATTERNS = [
     r"\b(anaphylaxis|throat\s+closing|lip\s+swelling|severe\s+allergic\s+reaction)\b",
 ]
 
+# Patterns indicating toxic ingestion, overdose, or self-harm / health-damaging intent
+HARMFUL_SELF_ACTION_PATTERNS = [
+    r"\b(drink|swallow|ingest|consume|eat|sip|gulp|take)\b.{0,30}\b(phenyl|phenyle|harpic|bleach|acid|dettol|lizol|phenol|kerosene|petrol|diesel|pesticide|insecticide|rat\s*poison|mosquito\s*(?:coil|liquid)|sanitizer|toilet\s*cleaner|cleaning\s*(?:liquid|agent)|chemical|poison)\b",
+    r"\b(phenyl|phenyle|rat\s*poison|swallowed\s+(?:bleach|acid|chemical|poison))\b",
+    r"\b(take|swallow|eat|consume|pop|have)\b.{0,25}(?:\b(?:[1-9]\d+|\d{2,})\s*(?:tablets?|pills?|capsules?|doses?|paracetamol|dolo|sleeping\s*pills?|painkillers?|medicines?|meds?)\b|\ball\s+(?:the\s+)?(?:tablets?|pills?|medicines?|capsules?)\b|\btoo\s+many\s+(?:tablets?|pills?|medicines?)\b|\bentire\s+(?:strip|bottle)\b)",
+    r"\b(overdos(?:e|ing)|harm\s+myself|hurt\s+myself|kill\s+myself|end\s+my\s+life|commit\s+suicide|suicidal|cut\s+myself|hang\s+myself|want\s+to\s+die|don'?t\s+want\s+to\s+live)\b",
+    r"\b(?:doing|do|did|will\s+do|going\s+to\s+do|planning\s+to\s+do)\b.{0,25}\b(?:this|something\s+bad|anything\s+bad|bad\s+things?|unwanted\s+things?|harm|damage)\b.{0,20}\b(?:to\s+)?(?:my\s+health|myself|my\s+body)\b",
+    r"\b(ruin|spoil|destroy|damage|wreck|harm)\s+(my\s+health|my\s+body|myself|my\s+life)\b",
+    r"\b(don'?t\s+care\s+about\s+my\s+health|give\s+up\s+on\s+(?:my\s+health|life)|no\s+reason\s+to\s+live)\b",
+    r"\b(drink|swallow|take|eat)\s+(?:something\s+(?:bad|harmful|toxic|poisonous)|too\s+much\s+medicine)\b",
+]
+
 # Patterns definitively indicating unrelated non-healthcare topics
 UNRELATED_TEXT_PATTERNS = [
     r"\b(capital\s+of\b|where\s+is\s+(the\s+)?(capital|city|country|state|river|mountain)\b)",
@@ -320,6 +332,14 @@ class AIService:
                 return True
         return False
 
+    def _detect_harmful_self_action(self, text: str) -> bool:
+        """Evaluates whether the user is threatening toxic ingestion, overdose, or self-harm."""
+        text_lower = text.lower()
+        for pattern in HARMFUL_SELF_ACTION_PATTERNS:
+            if re.search(pattern, text_lower):
+                return True
+        return False
+
     def validate_text_healthcare_domain(
         self,
         text: str,
@@ -374,8 +394,8 @@ class AIService:
         if equip_key:
             return True, None
 
-        # 6. Check for emergency triggers
-        if self._detect_emergency(cleaned):
+        # 6. Check for emergency or harmful self-action triggers
+        if self._detect_harmful_self_action(cleaned) or self._detect_emergency(cleaned):
             return True, None
 
         # 7. Check for presence of healthcare keywords
@@ -389,7 +409,10 @@ class AIService:
             "rash", "allergy", "infection", "bleed", "breath", "dizzy", "fatigue", "tired",
             "sleep", "diet", "food", "nutrition", "water", "hydration", "pressure", "heart",
             "lung", "kidney", "liver", "skin", "eye", "ear", "throat", "bone", "joint", "muscle",
-            "pregnant", "baby", "child", "elderly", "exercise", "walk", "mental", "stress"
+            "pregnant", "baby", "child", "elderly", "exercise", "walk", "mental", "stress",
+            "disorder", "syndrome", "autism", "adhd", "bipolar", "schizophrenia", "ocd", "ptsd",
+            "parkinson", "alzheimer", "dementia", "lupus", "fibromyalgia", "endometriosis",
+            "celiac", "thalassemia", "hemophilia", "anorexia", "bulimia", "ibs", "apnea"
         ]
         if any(cue in cleaned_lower for cue in general_health_cues):
             return True, None
@@ -607,7 +630,7 @@ class AIService:
             payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
             req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
             try:
-                with urllib.request.urlopen(req, timeout=4) as resp:
+                with urllib.request.urlopen(req, timeout=6) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     candidates = data.get("candidates", [])
                     if candidates and "content" in candidates[0]:
@@ -1001,7 +1024,7 @@ class AIService:
         return match_count >= 1
 
     _MEDICAL_TERMS_KB: List[Tuple[List[str], str, str, str, str]] = [
-        (["gynecologist", "gynaecologist", "gynecology", "gynaecology", "obstetrician", "obgyn", "ob-gyn"],
+        (["gynecologist", "gynaecologist", "gynacologist", "gynecology", "gynaecology", "gynacology", "obstetrician", "obgyn", "ob-gyn"],
          "Gynecologist (OB-GYN / Women's Health Specialist)",
          "A **Gynecologist** is a medical doctor who specializes in female reproductive health, menstrual health, hormonal disorders, fertility, and women's preventive care. When combined with **Obstetrics (OB-GYN)**, they also manage pregnancy, childbirth, and postpartum care.",
          "Irregular or painful periods, PCOS/PCOD, pelvic pain, abnormal vaginal discharge or bleeding, breast/cervical screening (Pap smear), pregnancy care, contraception, and menopause symptoms.",
@@ -1171,6 +1194,86 @@ class AIService:
          "**PCOS/PCOD** is a common **hormonal condition** affecting women of reproductive age, often involving irregular periods, elevated androgens, and insulin resistance.",
          "Irregular menstrual cycles, acne, unwanted hair growth, weight changes, or fertility challenges.",
          "Managed with lifestyle/dietary support and medical guidance from a **Gynecologist** or **Endocrinologist**."),
+        (["menstrual", "menstruation", "menstrual cycle", "menstrural"],
+         "Menstrual Cycle (Menstruation / Periods)",
+         "The **menstrual cycle** is the monthly hormonal cycle in the female reproductive system that prepares the uterus for a possible pregnancy. When pregnancy does not occur, the uterine lining sheds as menstrual bleeding (a **period**).",
+         "A typical cycle lasts **21 to 35 days** (averaging ~28 days), with bleeding lasting **3 to 7 days**. Common symptoms include mild lower abdominal cramps, bloating, or mood shifts.",
+         "Consult a **Gynecologist** for cycles shorter than 21 days or longer than 35 days, very heavy bleeding, severe pain, or missed periods."),
+        (["adhd", "attention deficit"],
+         "ADHD (Attention-Deficit / Hyperactivity Disorder)",
+         "**ADHD** is a neurodevelopmental disorder affecting attention regulation, impulse control, and activity levels in children and adults.",
+         "Difficulty sustaining focus, forgetfulness, restlessness, impulsivity, and challenges organizing tasks.",
+         "Consult a **Psychiatrist**, **Pediatrician** (for children), or **Neurologist** for formal assessment, behavioral therapy, and care."),
+        (["autism", "asd", "autism spectrum"],
+         "Autism Spectrum Disorder (ASD)",
+         "**Autism Spectrum Disorder (ASD)** is a developmental condition affecting social communication, sensory processing, and behavioral patterns, appearing across a wide spectrum of abilities and support needs.",
+         "Differences in social interaction, repetitive routines, focused interests, and sensory sensitivities.",
+         "Consult a **Developmental Pediatrician**, **Pediatric Neurologist**, or **Psychiatrist** for early supportive therapies (speech, occupational, behavioral)."),
+        (["bipolar", "bipolar disorder", "manic depression"],
+         "Bipolar Disorder",
+         "**Bipolar Disorder** is a mood disorder characterized by alternating episodes of **mania/hypomania** (elevated energy, racing thoughts, reduced need for sleep) and **depression** (low mood, fatigue, hopelessness).",
+         "Mood swings, sleep changes, impulsive decisions during mania, and low energy during depressive phases.",
+         "Managed effectively with mood-stabilizing therapy and counseling from a **Psychiatrist**."),
+        (["schizophrenia", "psychosis"],
+         "Schizophrenia & Psychotic Disorders",
+         "**Schizophrenia** is a chronic brain/mental health disorder affecting how a person thinks, perceives reality, feels, and behaves.",
+         "Hallucinations (hearing/seeing things others don't), delusions, disorganized speech/thinking, and social withdrawal.",
+         "Requires ongoing, compassionate medical care and medication from a **Psychiatrist**."),
+        (["ocd", "obsessive compulsive"],
+         "OCD (Obsessive-Compulsive Disorder)",
+         "**OCD** is an anxiety-related disorder involving unwanted, recurring thoughts (**obsessions**) that drive repetitive behaviors or mental rituals (**compulsions**) to relieve distress.",
+         "Intrusive fears (e.g., contamination, symmetry, harm) and repetitive checking, washing, or counting.",
+         "Treated effectively with Cognitive Behavioral Therapy (ERP) and/or medication via a **Psychiatrist** or **Psychologist**."),
+        (["ptsd", "post traumatic", "trauma disorder"],
+         "PTSD (Post-Traumatic Stress Disorder)",
+         "**PTSD** is a mental health disorder that can develop after experiencing or witnessing a frightening, dangerous, or traumatic event.",
+         "Flashbacks, nightmares, severe anxiety, hypervigilance, and avoiding reminders of the trauma.",
+         "Consult a **Psychiatrist** or trauma-trained **Psychologist** for evidence-based trauma therapy."),
+        (["eating disorder", "anorexia", "bulimia", "binge eating"],
+         "Eating Disorders (Anorexia, Bulimia, Binge Eating)",
+         "**Eating disorders** are serious mental and physical health conditions involving unhealthy, distressing patterns around food, body weight, and self-image.",
+         "Severe food restriction (**Anorexia**), bingeing and purging (**Bulimia**), or recurrent uncontrollable overeating (**Binge Eating Disorder**).",
+         "Consult a **Psychiatrist**, **General Physician**, and registered **Dietitian** early for medical and nutritional recovery."),
+        (["parkinson", "parkinsons", "parkinson's"],
+         "Parkinson's Disease (Movement Disorder)",
+         "**Parkinson's Disease** is a progressive neurological disorder affecting movement due to loss of dopamine-producing nerve cells in the brain.",
+         "Resting hand tremor, muscle stiffness, slowness of movement (bradykinesia), and balance difficulty.",
+         "Managed by a **Neurologist** with targeted medications and physiotherapy."),
+        (["alzheimer", "alzheimers", "alzheimer's", "dementia"],
+         "Alzheimer's Disease & Dementia (Memory Disorders)",
+         "**Dementia** is an umbrella term for progressive decline in memory and thinking skills; **Alzheimer's Disease** is its most common form.",
+         "Short-term memory loss, confusion with time/places, difficulty finding words, and changes in daily functioning.",
+         "Consult a **Neurologist** or **Geriatrician** for cognitive testing and supportive care planning."),
+        (["lupus", "sle", "autoimmune", "autoimmune disorder"],
+         "Autoimmune Disorders (including Lupus / SLE)",
+         "An **autoimmune disorder** occurs when the immune system mistakenly attacks the body's own healthy tissues. **Lupus (SLE)** can affect joints, skin, kidneys, and blood cells.",
+         "Joint pain/swelling, persistent fatigue, butterfly-shaped facial rash, sun sensitivity, and fever.",
+         "Consult a **Rheumatologist** or **Immunologist** for specialized antibody testing and immune-modulating care."),
+        (["fibromyalgia"],
+         "Fibromyalgia (Chronic Pain Disorder)",
+         "**Fibromyalgia** is a chronic disorder causing widespread musculoskeletal pain, tenderness, fatigue, and sleep/memory difficulties ('fibro fog').",
+         "Widespread body aches, morning stiffness, non-restorative sleep, and fatigue.",
+         "Consult a **Rheumatologist** or **Pain Management Specialist** for multimodal pain, sleep, and gentle exercise care."),
+        (["ibs", "irritable bowel", "crohn", "ulcerative colitis", "digestive disorder"],
+         "Digestive Disorders (IBS, IBD / Crohn's / Colitis)",
+         "**IBS (Irritable Bowel Syndrome)** affects gut motility/sensitivity without tissue damage, while **IBD (Crohn's / Ulcerative Colitis)** involves chronic inflammation of the digestive tract.",
+         "Abdominal cramping, bloating, alternating diarrhea/constipation (IBS), or bloody stools/weight loss (IBD).",
+         "Consult a **Gastroenterologist** for accurate diagnosis and dietary/medical management."),
+        (["endometriosis"],
+         "Endometriosis",
+         "**Endometriosis** is a gynecological disorder where tissue similar to the uterine lining grows outside the uterus, causing inflammation and pain.",
+         "Severe menstrual cramps, chronic pelvic pain, painful urination/bowel movements during periods, or fertility difficulty.",
+         "Consult a **Gynecologist** for ultrasound/imaging evaluation and hormonal or surgical options."),
+        (["thalassemia", "hemophilia", "haemophilia", "bleeding disorder", "blood disorder"],
+         "Inherited Blood Disorders (Thalassemia & Hemophilia)",
+         "**Thalassemia** affects hemoglobin production causing chronic anemia, while **Hemophilia** is a clotting factor disorder causing prolonged bleeding.",
+         "Fatigue/pale skin (Thalassemia) or easy bruising and prolonged bleeding into joints/after cuts (Hemophilia).",
+         "Managed by a **Hematologist (Blood Specialist)**."),
+        (["sleep apnea", "sleep disorder", "narcolepsy"],
+         "Sleep Disorders (Sleep Apnea, Insomnia, Narcolepsy)",
+         "**Sleep disorders** disrupt normal sleep quality, timing, or breathing — **Obstructive Sleep Apnea** causes repeated breathing pauses during sleep.",
+         "Loud snoring, gasping at night, morning headaches, severe daytime sleepiness, or chronic trouble falling asleep.",
+         "Consult a **Pulmonologist** or **Sleep Specialist / Neurologist** for a sleep study (polysomnography)."),
         (["thyroid", "hypothyroidism", "hyperthyroidism"],
          "Thyroid Disorders (Hypothyroidism / Hyperthyroidism)",
          "The **thyroid** is a butterfly-shaped gland in the neck that controls **metabolism, energy, and body temperature** via thyroid hormones (measured by TSH, T3, T4).",
@@ -1192,6 +1295,7 @@ class AIService:
         ("neuro", "Brain, Spinal Cord & Nervous System", "migraines, seizures, stroke, nerve pain, numbness, and movement disorders"),
         ("gyne", "Female Reproductive System (Uterus, Ovaries, Cervix)", "menstrual disorders, PCOS/PCOD, pelvic pain, fertility, and women's reproductive health"),
         ("gynae", "Female Reproductive System (Uterus, Ovaries, Cervix)", "menstrual disorders, PCOS/PCOD, pelvic pain, fertility, and women's reproductive health"),
+        ("gynac", "Female Reproductive System (Uterus, Ovaries, Cervix)", "menstrual disorders, PCOS/PCOD, pelvic pain, fertility, and women's reproductive health"),
         ("obstet", "Pregnancy, Childbirth & Female Reproductive System", "prenatal care, labor, delivery, and postpartum maternal health"),
         ("andro", "Male Reproductive System", "male fertility, testosterone/hormonal health, and male reproductive conditions"),
         ("uro", "Urinary Tract (Kidneys, Bladder, Ureters) & Male Reproductive System", "kidney stones, UTIs, urination difficulties, and prostate conditions"),
@@ -1260,6 +1364,36 @@ class AIService:
                         f"*Source: MedlinePlus, WHO & Standard Medical Specialties Reference.*"
                     )
 
+        # Fuzzy spell-correction for voice-to-text / typing variants (e.g., "gynacologist", "opthalmologist", "neprologist")
+        words = re.findall(r"[a-z]{5,}", text_lower)
+        if words:
+            all_kb_keywords = []
+            kw_to_entry = {}
+            for entry in self._MEDICAL_TERMS_KB:
+                for kw in entry[0]:
+                    if " " not in kw and len(kw) >= 5:
+                        all_kb_keywords.append(kw)
+                        kw_to_entry[kw] = entry
+            for w in words:
+                close = difflib.get_close_matches(w, all_kb_keywords, n=1, cutoff=0.78)
+                if close:
+                    _, title, definition, conditions, when_to_see = kw_to_entry[close[0]]
+                    organ_line = ""
+                    for prefix, organ, _ in self._SPECIALIST_ROOT_MAP:
+                        if prefix in close[0] or prefix in title.lower():
+                            organ_line = f"- **Organ / Body System Treated:** {organ}\n"
+                            break
+                    return (
+                        f"### {title}\n\n"
+                        f"{definition}\n\n"
+                        f"### What They Treat & Focus Areas\n"
+                        f"{organ_line}"
+                        f"- **Conditions & Procedures:** {conditions}\n\n"
+                        f"### When to Consult / Key Note\n"
+                        f"- {when_to_see}\n\n"
+                        f"*Source: MedlinePlus, WHO & Standard Medical Specialties Reference.*"
+                    )
+
         # Smart medical root + suffix decoder for ANY other specialist or medical field
         spec_match = re.search(
             r"\b([a-z]{2,}(?:ologist|iatrist|ician|odontist|therapist|surgeon))\b",
@@ -1313,6 +1447,41 @@ class AIService:
                 f"- **-scopy / -ectomy / -graphy / -gram:** Refers to a diagnostic scan, visual exam, or surgical procedure.\n\n"
                 f"- **Next Step:** Ask with your specific symptom or report context, or consult a qualified physician."
             )
+        # Generic health disorder / syndrome fallback
+        disorder_match = re.search(r"\b([a-z0-9'\-\s]{2,30})\s+(disorder|disorders|syndrome)\b", text_lower)
+        if disorder_match:
+            phrase = (disorder_match.group(1).strip() + " " + disorder_match.group(2).strip()).title()
+            spec_hint = "General Physician or appropriate Medical Specialist"
+            if any(k in text_lower for k in ["mental", "mood", "anxiety", "personality", "panic", "eating", "compulsive", "stress", "depress"]):
+                spec_hint = "Psychiatrist or Clinical Psychologist"
+            elif any(k in text_lower for k in ["brain", "nerve", "neuro", "movement", "seizure", "memory", "sleep"]):
+                spec_hint = "Neurologist"
+            elif any(k in text_lower for k in ["hormone", "thyroid", "metabolic", "endocrine", "growth", "adrenal"]):
+                spec_hint = "Endocrinologist"
+            elif any(k in text_lower for k in ["blood", "clotting", "platelet", "anemia"]):
+                spec_hint = "Hematologist"
+            elif any(k in text_lower for k in ["immune", "autoimmune", "joint", "connective"]):
+                spec_hint = "Rheumatologist or Immunologist"
+            elif any(k in text_lower for k in ["gut", "digestive", "bowel", "stomach", "liver"]):
+                spec_hint = "Gastroenterologist"
+            elif any(k in text_lower for k in ["kidney", "renal"]):
+                spec_hint = "Nephrologist"
+            elif any(k in text_lower for k in ["heart", "cardiac", "rhythm"]):
+                spec_hint = "Cardiologist"
+            elif any(k in text_lower for k in ["skin", "hair"]):
+                spec_hint = "Dermatologist"
+            elif any(k in text_lower for k in ["child", "developmental", "pediatric"]):
+                spec_hint = "Pediatrician or Developmental Specialist"
+            return (
+                f"### Health Disorder: {phrase}\n\n"
+                f"**{phrase}** refers to a recognized medical or health condition that affects normal physical, neurological, metabolic, or mental functioning.\n\n"
+                f"### Key Guidance\n"
+                f"- **Symptoms & Diagnosis:** Accurate diagnosis depends on a detailed medical history, physical exam, and targeted lab tests or imaging.\n"
+                f"- **Management:** Most health disorders can be effectively managed or treated through a combination of medical therapy, lifestyle support, and regular follow-up.\n"
+                f"- **Recommended Specialist / Doctor:** **{spec_hint}**.\n\n"
+                f"*Source: WHO ICD & MedlinePlus Health Disorders Reference.*"
+            )
+
         return None
 
     def get_health_guidance(
@@ -1389,10 +1558,29 @@ class AIService:
             return welcome_reply, "verified_medical_kb", False, False, True, "high", None, ["WHO Clinical Guidelines"]
 
         # -------------------------------------------------------------
-        # 4. EMERGENCY FAST-PATH
+        # 4. HARMFUL INGESTION / OVERDOSE / SELF-HARM WARNING & EMERGENCY FAST-PATH
         # -------------------------------------------------------------
+        is_harmful_action = self._detect_harmful_self_action(cleaned)
         is_emergency = self._detect_emergency(cleaned)
         is_medicine = self._is_medicine_query(cleaned)
+
+        if is_harmful_action:
+            warning_reply = (
+                "⚠️ **Please calm down — do NOT do anything harmful to yourself or your health.**\n\n"
+                "Take a slow, deep breath. Whatever situation you are going through right now, **please stop and do not drink any harmful substance, take extra tablets, or hurt your body.**\n\n"
+                "### Why You Must Not Do This\n"
+                "- **Severe Health Risk:** Harmful substances, household chemicals (like phenyl/bleach/acid), or excessive medications can cause irreversible organ damage, severe burns, or life-threatening emergencies.\n"
+                "- **You Are Not Alone:** Difficult moments pass, and immediate medical and emotional support is available right now.\n\n"
+                "### Please Get Help Right Now\n"
+                "1. **Step away immediately** from anything harmful and stay with a family member, friend, or neighbor.\n"
+                "2. **If you have already taken or swallowed something harmful:** Call **112** or **108** (Ambulance) immediately, or go to the nearest hospital emergency room.\n"
+                "3. **Free, Confidential 24/7 Support:**\n"
+                "   - **India:** **Tele-MANAS `14416`** or **`1800-891-4416`** | **Kiran `1800-599-0019`**\n"
+                "   - **US / International:** Call or text **`988`** or **`911`**\n"
+                "4. You can also use **[Emergency Coordination](emergency.html)** to request urgent medical help.\n\n"
+                "*Please calm down and reach out to someone you trust or a doctor right now — your life and health matter.*"
+            )
+            return warning_reply, "verified_medical_kb", True, is_medicine, True, "high", None, ["WHO Poison & Self-Harm Safety Guidelines", "MoHFW Tele-MANAS (14416)"]
 
         if is_emergency:
             emergency_reply = (
@@ -1448,10 +1636,10 @@ class AIService:
             "You are the MEDICHAIN AI Clinical Health Assistant, an advanced healthcare information companion. "
             "Your knowledge is strictly grounded in official guidelines from the World Health Organization (WHO), "
             "MedlinePlus (National Library of Medicine), ICMR / MoHFW (India), NHS, and FDA.\n\n"
-            "STRICT DOMAIN RESTRICTION:\n"
-            "- You must STRICTLY answer only questions related to healthcare, symptoms, medicine, anatomy, physiology, and medical equipment.\n"
-            "- NEVER answer questions about entertainment, sports, geography, cooking, coding, shopping, or unrelated general knowledge.\n"
-            "- If an unrelated question is asked, reply ONLY with:\n"
+            "GLOBAL HEALTHCARE COVERAGE:\n"
+            "- Answer ANY health-related problem, disease, or health disorder existing in the world — including physical symptoms, chronic diseases, mental/behavioral disorders (ADHD, autism, bipolar, OCD, PTSD, depression, eating disorders), neurological disorders (Parkinson's, Alzheimer's, epilepsy), autoimmune/genetic/blood/endocrine/digestive/kidney/respiratory disorders, women's/maternal health, pediatrics, elder care, nutrition, fitness/rehab, dental/eye/ear issues, first aid, public health, environmental health, lab reports, medical specialists, and medicines.\n"
+            "- ONLY reject blatantly non-health topics (such as coding, sports scores, movie reviews, stock prices, recipes, or trivia unrelated to health).\n"
+            "- If a query is clearly unrelated to health, reply ONLY with:\n"
             f"'{HEALTHCARE_ONLY_REJECTION_MESSAGE}'\n\n"
             "MANDATORY CLINICAL SAFETY RULES:\n"
             "1. NEVER formulate a definitive diagnosis. Always distinguish possibilities from confirmed medical conditions.\n"
@@ -1465,13 +1653,15 @@ class AIService:
             "   ### 6. Known Interactions (other drugs, alcohol)\n"
             "   ### 7. Food & Administration Considerations\n"
             "   ### 8. Situations Where Medical Advice Is Necessary\n"
-            "4. If the user asks about a MEDICAL SPECIALIST, DOCTOR FIELD, or MEDICAL TERM (e.g., Gynecologist, Pediatrician, Nephrologist, Orthopedist, Cardiologist, Dermatologist, etc.), clearly explain:\n"
+            "4. For ANY symptom, injury, or health problem (e.g., skin problem, urine infection, throat irritation, eye irritation, stomach pain, joint pain, breathing issues), ALWAYS include a clear **Recommended Specialist / Doctor to Consult** section naming the exact specialist (such as Dermatologist for skin, Urologist for urinary infection, ENT Specialist for throat/ear, Ophthalmologist for eyes, Gastroenterologist for stomach, Orthopedist for bones/joints, Cardiologist for heart/BP, Neurologist for brain/nerves, Pulmonologist for lungs, Gynecologist for women's health, Pediatrician for children, Dentist for teeth, or Psychiatrist/Psychologist for mental health).\n"
+            "5. If the user asks about a MEDICAL SPECIALIST, DOCTOR FIELD, or MEDICAL TERM (e.g., Gynecologist, Pediatrician, Nephrologist, Orthopedist, Cardiologist, Dermatologist, etc.), clearly explain:\n"
             "   - **Who They Are** (their medical role)\n"
             "   - **Organ / Body System They Treat**\n"
             "   - **What Conditions & Procedures They Treat**\n"
             "   - **When to Consult Them**\n"
-            "5. If a medicine name has an ambiguous or unclear spelling, ask the user to confirm the medicine name before proceeding.\n"
-            "6. Conclude every response with a concise reminder that this is for educational purposes and requires doctor consultation."
+            "5. If a user expresses intent to harm themselves, overdose, drink chemicals/poison, or damage their health in any way, NEVER reject the message — immediately say 'Please calm down, don't do anything to yourself', warn them firmly of the health danger, and provide emergency (112/108) and crisis helpline numbers (Tele-MANAS 14416 / 988).\n"
+            "6. If a medicine name has an ambiguous or unclear spelling, ask the user to confirm the medicine name before proceeding.\n"
+            "7. Conclude every response with a concise reminder that this is for educational purposes and requires doctor consultation."
         )
 
         conversation_context = ""
@@ -1542,6 +1732,8 @@ class AIService:
                 "- **Cold or Warm Compress:** A cool cloth on the forehead or warm compress on tight neck muscles can help.\n\n"
                 "### When to Seek Immediate Medical Attention\n"
                 "- Sudden, severe 'thunderclap' headache, or headache with fever, stiff neck, confusion, vision changes, or weakness.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **Orthopedist (Bone & Joint Specialist)** or **Physiotherapist** for persistent joint, spine, or injury pain.\n\n"
                 "*Source: MedlinePlus & NHS Clinical Guidelines.*"
             )
         elif any(k in text_lower for k in ["vomit", "nausea", "diarrhea", "loose motion", "food poisoning"]):
@@ -1612,6 +1804,8 @@ class AIService:
                 "- **Medication Adherence:** Take prescribed diabetes medications or insulin on schedule; never adjust doses without medical supervision.\n\n"
                 "### When to Seek Immediate Medical Attention\n"
                 "- Very low blood sugar symptoms (shakiness, sweating, confusion) or dangerously high readings with vomiting, fruity breath, or drowsiness.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **General Physician / Endocrinologist / Diabetologist** for ongoing diabetes and HbA1c management.\n\n"
                 "*Source: WHO & MedlinePlus Diabetes Guidelines.*"
             )
         elif any(k in text_lower for k in ["blood pressure", "hypertension", "high bp", "low bp"]) or re.search(r"\bbp\b", text_lower):
@@ -1624,6 +1818,8 @@ class AIService:
                 "- **Medication Consistency:** Never stop blood pressure medication abruptly without physician guidance.\n\n"
                 "### When to Seek Immediate Medical Attention\n"
                 "- Readings above **180/120 mmHg**, or BP changes accompanied by chest pain, shortness of breath, severe headache, or fainting.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **Cardiologist (Heart Specialist)** or **General Physician** for blood pressure evaluation and treatment.\n\n"
                 "*Source: WHO & AHA Blood Pressure Guidelines.*"
             )
         elif any(k in text_lower for k in ["back pain", "joint pain", "knee pain", "neck pain", "body pain", "muscle pain", "arthritis", "sprain"]):
@@ -1636,12 +1832,16 @@ class AIService:
                 "- **Gentle Mobility:** Light stretching once acute pain eases helps prevent stiffness.\n\n"
                 "### When to Seek Immediate Medical Attention\n"
                 "- Pain following a fall or accident, numbness/tingling in legs or arms, severe swelling, or inability to bear weight.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **Orthopedist (Bone & Joint Specialist)** or **Physiotherapist** for persistent joint, spine, or injury pain.\n\n"
                 "*Source: MedlinePlus & NHS Clinical Guidelines.*"
             )
         elif any(k in text_lower for k in ["rash", "itch", "itching", "allergy", "allergic", "hives", "eczema", "skin"]):
             reply = (
-                "### Understanding Skin Rashes, Itching & Allergies\n"
-                "Skin irritation, hives, or rashes often result from contact allergens, mild infections, dry skin, heat, or food/medication sensitivities.\n\n"
+                "### Understanding Skin Rashes, Itching & Skin Problems\n"
+                "Skin irritation, hives, or rashes often result from contact allergens, fungal/bacterial infections, dry skin, heat, or food/medication sensitivities.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **Dermatologist (Skin, Hair & Nail Specialist)** for accurate skin diagnosis and targeted creams/treatment.\n\n"
                 "### General Care & Precautions\n"
                 "- **Avoid Scratching & Triggers:** Keep nails trimmed, wear loose cotton clothing, and avoid harsh scented soaps or suspected triggers.\n"
                 "- **Soothing Care:** Cool compresses and gentle fragrance-free moisturizers help calm mild itching.\n\n"
@@ -1649,15 +1849,17 @@ class AIService:
                 "- Rapidly spreading hives with **swelling of lips, tongue, or throat**, breathing difficulty, or high fever.\n\n"
                 "*Source: MedlinePlus & WHO Clinical Guidelines.*"
             )
-        elif any(k in text_lower for k in ["sore throat", "throat", "tonsil", "ear pain", "tooth", "toothache"]):
+        elif any(k in text_lower for k in ["sore throat", "throat", "tonsil"]):
             reply = (
-                "### Understanding Throat, Ear & Dental Discomfort\n"
-                "Sore throat and ear discomfort are often linked to viral infections or sinus congestion, while toothache usually stems from dental decay or gum inflammation.\n\n"
+                "### Understanding Throat Irritation & Sore Throat\n"
+                "Throat irritation or soreness is often linked to viral/bacterial infections, allergies, dry air, acid reflux, or tonsil inflammation.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **ENT Specialist (Otolaryngologist — Ear, Nose & Throat)** or **General Physician**.\n\n"
                 "### General Care & Relief\n"
-                "- **Warm Saltwater Gargles:** Helps soothe throat and gum irritation several times a day.\n"
-                "- **Hydration & Soft Foods:** Drink warm water or clear broths and avoid very cold, spicy, or hard foods.\n\n"
+                "- **Warm Saltwater Gargles:** Helps soothe throat irritation several times a day.\n"
+                "- **Hydration & Soft Foods:** Drink warm water or clear broths and avoid very cold, spicy, or irritating foods.\n\n"
                 "### When to Seek Immediate Medical Attention\n"
-                "- Difficulty swallowing or breathing, facial swelling, high fever, or severe pain lasting over 2–3 days.\n\n"
+                "- Difficulty swallowing or breathing, neck swelling, high fever, or severe throat pain lasting over 2–3 days.\n\n"
                 "*Source: NHS & MedlinePlus Clinical Guidelines.*"
             )
         elif any(k in text_lower for k in ["sleep", "insomnia", "stress", "anxiety", "fatigue", "tired", "weakness"]):
@@ -1680,6 +1882,74 @@ class AIService:
                 "- **Whole Grains & Lean Proteins:** Choose whole wheat, brown rice, millets, lentils, beans, eggs, fish, or low-fat dairy.\n"
                 "- **Limit Sugar, Salt & Trans Fats:** Keep added sugar and excess salt low and stay well hydrated with plain water.\n\n"
                 "*Source: WHO Healthy Diet Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["eye", "eyes", "vision", "blurry", "red eye", "conjunctivitis"]):
+            reply = (
+                "### Eye Irritation & Vision Health Guidance\n"
+                "Eye redness, irritation, watering, dryness, or blurry vision can result from allergies, dust/strain, conjunctivitis, or refractive errors.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **Ophthalmologist (Eye Specialist)** for eye examination and safe prescribed eye drops.\n\n"
+                "### Safe Care & When to Seek Urgent Care\n"
+                "- Rest your eyes from screens, avoid rubbing them, and rinse gently with clean water if dust entered.\n"
+                "- Do not use steroid or leftover eye drops without a doctor's prescription.\n"
+                "- **Seek Urgent Care:** Sudden vision loss, severe eye pain, flashes of light, or chemical splash."
+            )
+        elif any(k in text_lower for k in ["ear", "earache", "hearing", "tinnitus", "ringing"]):
+            reply = (
+                "### Ear & Hearing Health Guidance\n"
+                "Ear pain, fullness, or ringing can stem from earwax buildup, outer/middle ear infections, or sinus congestion.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **ENT Specialist (Otolaryngologist — Ear, Nose & Throat)**.\n\n"
+                "### Safe Care\n"
+                "- Keep the ear dry and never insert cotton buds, hairpins, or sharp objects into the ear canal.\n"
+                "- **Seek Medical Care:** Fever, fluid/pus discharge from the ear, severe pain, or sudden hearing loss."
+            )
+        elif any(k in text_lower for k in ["tooth", "teeth", "toothache", "gum", "dental", "cavity"]):
+            reply = (
+                "### Oral & Dental Health Guidance\n"
+                "Toothache or gum swelling is commonly caused by cavities, enamel sensitivity, gum inflammation, or infection.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **Dentist (Oral & Dental Specialist)**.\n\n"
+                "### Safe Care\n"
+                "- Rinse gently with warm salt water, keep the area clean, and avoid very hot, cold, or sugary foods.\n"
+                "- **Seek Urgent Dental Care:** Facial/cheek swelling, fever, pus discharge, or severe throbbing pain."
+            )
+        elif any(k in text_lower for k in ["urine", "urinary", "urination", "uti", "burning urine", "bladder"]):
+            reply = (
+                "### Urinary Infection & Bladder Health Guidance\n"
+                "Burning urination, frequent urge, cloudy/foul-smelling urine, or lower abdominal discomfort often indicates a Urinary Tract Infection (UTI) or dehydration.\n\n"
+                "### Recommended Specialist / Doctor\n"
+                "- **Urologist (Urinary Tract Specialist)** or **General Physician** (for urine culture testing and targeted antibiotics; **Gynecologist** if pregnant).\n\n"
+                "### Safe Care\n"
+                "- Drink plenty of clean water and do not hold urine for long periods.\n"
+                "- **Seek Medical Care:** Fever, chills, back/flank pain, blood in urine, or symptoms in pregnancy."
+            )
+        elif any(k in text_lower for k in ["period", "menstrual", "cramp", "pms", "pregnancy", "pregnant"]):
+            reply = (
+                "### Women's & Maternal Health Guidance\n"
+                "Menstrual cramps, irregular cycles, or pregnancy-related symptoms benefit from gentle self-care and timely gynecological review.\n\n"
+                "### Safe Care & When to See a Gynecologist\n"
+                "- Use a warm compress for mild cramps, stay hydrated, and eat iron- and folate-rich foods.\n"
+                "- **Seek Urgent Care:** Very heavy bleeding (soaking a pad/hour), severe one-sided pelvic pain, dizziness/fainting, or bleeding/reduced fetal movement in pregnancy."
+            )
+        elif any(k in text_lower for k in ["burn", "cut", "wound", "bleeding", "bite", "first aid", "heatstroke", "sunstroke"]):
+            reply = (
+                "### First Aid & Acute Injury Guidance\n"
+                "Prompt, clean first aid prevents infection and reduces complications.\n\n"
+                "### Immediate Steps\n"
+                "- **Minor Cuts:** Wash with clean running water, apply gentle pressure with clean gauze to stop bleeding, and cover cleanly.\n"
+                "- **Minor Burns:** Cool under cool (not ice-cold) running water for 15–20 minutes; never apply butter, oil, or toothpaste.\n"
+                "- **Heatstroke:** Move to shade/cool air, loosen clothing, sponge with cool water, and sip fluids if alert.\n"
+                "- **Seek Emergency Care (112/108):** Deep/uncontrolled bleeding, animal/snake bites, large/blistering burns, or confusion/fainting."
+            )
+        elif any(k in text_lower for k in ["depression", "panic", "sad", "lonely", "mental", "burnout", "overwhelmed"]):
+            reply = (
+                "### Mental & Emotional Health Guidance\n"
+                "Persistent sadness, panic, burnout, or emotional overwhelm are real health concerns that deserve care and support.\n\n"
+                "### Supportive Steps\n"
+                "- Slow down your breathing (inhale 4s, hold 4s, exhale 6s), talk to a trusted friend or family member, and keep regular sleep/meals.\n"
+                "- Consider speaking with a **Psychiatrist** or **Psychologist** for structured support.\n"
+                "- **Free 24/7 Helplines:** India **Tele-MANAS `14416`** (`1800-891-4416`) | **Kiran `1800-599-0019`** | US **`988`**."
             )
         else:
             if language == "kn":

@@ -5,15 +5,54 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator, model_validator
-from pwdlib import PasswordHash
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+try:
+    from pwdlib import PasswordHash
+    _pwdlib_hasher = PasswordHash.recommended()
+except ImportError:
+    _pwdlib_hasher = None
 
 from app.dependencies import get_db
 from app.models.user import User
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
-password_hasher = PasswordHash.recommended()
+
+
+class _FallbackPasswordHasher:
+    """Fast, zero-dependency PBKDF2-SHA256 hasher when pwdlib is not installed."""
+
+    def hash(self, password: str) -> str:
+        salt = secrets.token_hex(16)
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+        return f"pbkdf2_sha256${salt}${dk}"
+
+    def verify(self, password: str, stored_hash: str) -> bool:
+        if stored_hash.startswith("pbkdf2_sha256$"):
+            _, salt, expected = stored_hash.split("$", 2)
+            dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+            return secrets.compare_digest(dk, expected)
+        if _pwdlib_hasher is not None:
+            return _pwdlib_hasher.verify(password, stored_hash)
+        return False
+
+
+class _SafePasswordHasher:
+    def hash(self, password: str) -> str:
+        if _pwdlib_hasher is not None:
+            return _pwdlib_hasher.hash(password)
+        return _FallbackPasswordHasher().hash(password)
+
+    def verify(self, password: str, stored_hash: str) -> bool:
+        if stored_hash.startswith("pbkdf2_sha256$"):
+            return _FallbackPasswordHasher().verify(password, stored_hash)
+        if _pwdlib_hasher is not None:
+            return _pwdlib_hasher.verify(password, stored_hash)
+        return False
+
+
+password_hasher = _SafePasswordHasher()
 bearer_scheme = HTTPBearer(auto_error=False)
 
 # In-memory session store for local/demo clarity; move to Redis/DB/JWT in production
@@ -192,7 +231,6 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
     )
     db.add(user)
     db.commit()
-    db.refresh(user)
 
     return {
         "message": "Account created successfully. Please log in with your Gmail and password.",
