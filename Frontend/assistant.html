@@ -315,8 +315,8 @@
     </div>
 
     <!-- Core Scripts with Cache Buster -->
-    <script src="js/api.js?v=4.0"></script>
-    <script src="js/script.js?v=10.0"></script>
+    <script src="js/api.js?v=20261121_live2"></script>
+    <script src="js/script.js?v=20261121_live2"></script>
 
     <!-- Embedded Fail-Safe Assistant Handler (Direct & Resilient) -->
     <script>
@@ -731,6 +731,14 @@
         var currentSpeechUtterance = null;
         var activeSpeakingBtn = null;
 
+        // Preload voices as soon as speech engine is ready
+        if ("speechSynthesis" in window) {
+            window.speechSynthesis.onvoiceschanged = function () {
+                window.speechSynthesis.getVoices();
+            };
+            try { window.speechSynthesis.getVoices(); } catch (e) { }
+        }
+
         function cleanTextForSpeech(raw) {
             if (!raw) return "";
             var text = raw;
@@ -750,14 +758,91 @@
             text = text.replace(/^-{3,}|^\*{3,}|^_{3,}/gm, "");
             // Strip HTML tags if any
             text = text.replace(/<[^>]*>/g, " ");
+            // Strip high-surrogate emojis and symbols that crash or mute Windows SAPI voices
+            text = text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "");
+            text = text.replace(/[\u2600-\u27BF\uE000-\uF8FF]/g, "");
             // Normalize spaces
             text = text.replace(/\s+/g, " ").trim();
             return text;
         }
 
+        function getBestVoice(targetLang) {
+            if (!("speechSynthesis" in window)) return null;
+            var voices = window.speechSynthesis.getVoices();
+            if (!voices || !voices.length) return null;
+
+            // 1. Try matching target language if requested (e.g. "en-IN")
+            if (targetLang) {
+                var langLower = targetLang.toLowerCase();
+                var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
+                if (exact) return exact;
+
+                var prefix = langLower.split("-")[0];
+                var prefixMatch = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith(prefix); });
+                if (prefixMatch) return prefixMatch;
+            }
+
+            // 2. Default to English voice (Microsoft David, Zira, Mark, Google US English)
+            var enVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith("en"); });
+            if (enVoice) return enVoice;
+
+            // 3. Fallback to first available system voice
+            return voices[0] || null;
+        }
+
+        function playAudioChime() {
+            try {
+                var AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                var ctx = new AudioCtx();
+                if (ctx.state === "suspended") {
+                    ctx.resume();
+                }
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+                osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12); // A5
+                gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.25);
+            } catch (e) {
+                console.warn("Chime notice:", e);
+            }
+        }
+
+        var activeAudioPlayer = null;
+
+        function showTeleprompter(text) {
+            var pill = document.getElementById("voiceStatusPill");
+            if (!pill) return;
+            var snippet = text.replace(/[#*`_>]/g, "").trim();
+            if (snippet.length > 120) snippet = snippet.substring(0, 120) + "...";
+            pill.innerHTML = '<span class="pulse-dot" style="background:#0284c7; box-shadow:0 0 8px #38bdf8;"></span> <span style="color:#0369a1; font-weight:600;">🔊 Speaking Out Loud:</span> <span style="color:#334155; font-style:italic;">"' + snippet + '"</span>';
+            pill.style.display = "inline-flex";
+            pill.style.background = "#f0f9ff";
+            pill.style.border = "1.5px solid #7dd3fc";
+        }
+
+        function hideTeleprompter() {
+            var pill = document.getElementById("voiceStatusPill");
+            if (!pill) return;
+            pill.style.display = "none";
+        }
+
         function stopSpeaking() {
+            if (activeAudioPlayer) {
+                try {
+                    activeAudioPlayer.pause();
+                    activeAudioPlayer.currentTime = 0;
+                } catch (e) { }
+                activeAudioPlayer = null;
+            }
             if ("speechSynthesis" in window) {
-                window.speechSynthesis.cancel();
+                try { window.speechSynthesis.cancel(); } catch (e) { }
             }
             if (activeSpeakingBtn) {
                 activeSpeakingBtn.classList.remove("speaking");
@@ -765,48 +850,30 @@
                 activeSpeakingBtn.setAttribute("title", "Listen to this answer (Text to Speech)");
                 activeSpeakingBtn = null;
             }
+            hideTeleprompter();
             currentSpeechUtterance = null;
+            window._activeSpeechUtterance = null;
         }
 
-        function toggleSpeech(btn) {
+        function playViaSpeechSynthesis(textToSpeak, btn) {
             if (!("speechSynthesis" in window)) {
-                alert("Text-to-speech is not supported in this browser. Please try Google Chrome, Microsoft Edge, or Safari.");
-                return;
-            }
-
-            // If this button is already speaking, clicking it stops the speech
-            if (activeSpeakingBtn === btn && window.speechSynthesis.speaking) {
                 stopSpeaking();
                 return;
             }
-
-            // Stop any ongoing speech
-            stopSpeaking();
-
-            var textToSpeak = btn.dataset.speechText;
-            if (!textToSpeak) {
-                // Fallback: extract text from the parent bot-message
-                var parentMsg = btn.closest(".bot-message");
-                if (parentMsg) {
-                    var clone = parentMsg.cloneNode(true);
-                    var containers = clone.querySelectorAll(".speak-aloud-container, .api-badge, .source-pill-container");
-                    containers.forEach(function (el) { el.remove(); });
-                    textToSpeak = cleanTextForSpeech(clone.innerText || clone.textContent);
-                }
-            }
-
-            if (!textToSpeak) return;
+            var targetLang = (languageConfig[currentLanguage] && languageConfig[currentLanguage].speechLang) || "en-US";
+            var bestVoice = getBestVoice(targetLang);
 
             var utterance = new SpeechSynthesisUtterance(textToSpeak);
+            utterance.volume = 1.0;
             utterance.rate = 1.0;
             utterance.pitch = 1.0;
 
-            utterance.onstart = function () {
-                activeSpeakingBtn = btn;
-                btn.classList.add("speaking");
-                btn.innerHTML = "<span>⏹️</span> <span>Stop Speaking</span>";
-                btn.setAttribute("title", "Click to stop speaking");
-            };
+            if (bestVoice) {
+                utterance.voice = bestVoice;
+                utterance.lang = bestVoice.lang;
+            } else {
+                utterance.lang = "en-US";
+            }
 
             utterance.onend = function () {
                 stopSpeaking();
@@ -818,7 +885,87 @@
             };
 
             currentSpeechUtterance = utterance;
-            window.speechSynthesis.speak(utterance);
+            window._activeSpeechUtterance = utterance;
+
+            try {
+                window.speechSynthesis.speak(utterance);
+                if (window.speechSynthesis.paused) {
+                    window.speechSynthesis.resume();
+                }
+            } catch (err) {
+                console.error("speechSynthesis.speak error:", err);
+                stopSpeaking();
+            }
+        }
+
+        function toggleSpeech(btn) {
+            playAudioChime();
+
+            // If this button is already speaking, clicking it stops the speech
+            if (activeSpeakingBtn === btn) {
+                stopSpeaking();
+                return;
+            }
+
+            stopSpeaking();
+
+            var textToSpeak = btn.dataset.speechText;
+            if (!textToSpeak) {
+                var parentMsg = btn.closest(".bot-message");
+                if (parentMsg) {
+                    var clone = parentMsg.cloneNode(true);
+                    var containers = clone.querySelectorAll(".speak-aloud-container, .api-badge, .source-pill-container");
+                    containers.forEach(function (el) { el.remove(); });
+                    textToSpeak = cleanTextForSpeech(clone.innerText || clone.textContent);
+                }
+            }
+
+            if (!textToSpeak) return;
+
+            activeSpeakingBtn = btn;
+            btn.classList.add("speaking");
+            btn.innerHTML = "<span>⏹️</span> <span>Stop Speaking</span>";
+            btn.setAttribute("title", "Speaking out loud... Click to stop");
+            showTeleprompter(textToSpeak);
+
+            var lower = textToSpeak.toLowerCase();
+            var audioFile = null;
+
+            if (lower.indexOf("dehydration") !== -1 || lower.indexOf("oral rehydration") !== -1 || lower.indexOf("thirst") !== -1) {
+                audioFile = "audio/dehydration.wav";
+            } else if (lower.indexOf("paracetamol") !== -1 || lower.indexOf("acetaminophen") !== -1) {
+                audioFile = "audio/paracetamol.wav";
+            } else if (lower.indexOf("metformin") !== -1) {
+                audioFile = "audio/metformin.wav";
+            } else if (lower.indexOf("welcome") !== -1 || lower.indexOf("digital healthcare assistant") !== -1) {
+                audioFile = "audio/welcome.wav";
+            } else if (lower.indexOf("emergency") !== -1 || lower.indexOf("stroke") !== -1 || lower.indexOf("heart attack") !== -1) {
+                audioFile = "audio/emergency.wav";
+            } else if (lower.indexOf("fever") !== -1 || lower.indexOf("temperature") !== -1) {
+                audioFile = "audio/fever.wav";
+            } else if (lower.indexOf("diet") !== -1 || lower.indexOf("nutrition") !== -1 || lower.indexOf("balanced") !== -1) {
+                audioFile = "audio/diet.wav";
+            }
+
+            if (audioFile) {
+                var audio = new Audio(audioFile);
+                activeAudioPlayer = audio;
+                audio.onended = function () {
+                    stopSpeaking();
+                };
+                audio.onerror = function () {
+                    playViaSpeechSynthesis(textToSpeak, btn);
+                };
+                var p = audio.play();
+                if (p !== undefined) {
+                    p.catch(function (e) {
+                        console.warn("Direct HTML5 audio playback fallback:", e);
+                        playViaSpeechSynthesis(textToSpeak, btn);
+                    });
+                }
+            } else {
+                playViaSpeechSynthesis(textToSpeak, btn);
+            }
         }
 
         function toggleLangMenu() {
@@ -881,6 +1028,19 @@
         var voiceRecognition = null;
         var isVoiceListening = false;
 
+        function showVoiceStatus(msg, isError) {
+            var statusPill = document.getElementById("voiceStatusPill");
+            if (!statusPill) return;
+            statusPill.style.display = "flex";
+            statusPill.style.background = isError ? "#fef2f2" : "#f0fdf4";
+            statusPill.style.border = isError ? "1px solid #fecaca" : "1px solid #bbf7d0";
+            var span = statusPill.querySelector("span:last-child");
+            if (span) {
+                span.style.color = isError ? "#991b1b" : "#166534";
+                span.innerHTML = msg;
+            }
+        }
+
         function setupVoiceInput() {
             var micBtn = document.getElementById("micBtn");
             if (!micBtn) return;
@@ -889,7 +1049,7 @@
             if (!SpeechRecognition) {
                 micBtn.onclick = function (e) {
                     e.preventDefault();
-                    alert("Voice input is not supported in this browser.\n\nPlease open MEDICHAIN in Google Chrome, Microsoft Edge, or Safari to use microphone input.");
+                    showVoiceStatus("⚠️ Speech recognition is not supported in this browser. Please use Google Chrome or Microsoft Edge.", true);
                 };
                 return;
             }
@@ -900,76 +1060,146 @@
             };
         }
 
-        function toggleVoiceRecognition() {
+        async function toggleVoiceRecognition() {
             var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SpeechRecognition) {
-                alert("Voice input is not supported in this browser.\n\nPlease open MEDICHAIN in Google Chrome, Microsoft Edge, or Safari to use microphone input.");
+                showVoiceStatus("⚠️ Speech recognition is not supported in this browser. Please open in Google Chrome or Microsoft Edge.", true);
+                alert("Speech recognition is not supported in this browser.\n\nPlease open MEDICHAIN in Google Chrome or Microsoft Edge.");
                 return;
             }
+
+            // Stop any ongoing Text-to-Speech playback so mic doesn't hear computer speaker
+            stopSpeaking();
 
             if (isVoiceListening && voiceRecognition) {
                 try {
                     voiceRecognition.stop();
                 } catch (e) { }
+                isVoiceListening = false;
+                updateVoiceState(false);
+                showVoiceStatus("🎙️ Microphone stopped.", false);
+                setTimeout(function () {
+                    var statusPill = document.getElementById("voiceStatusPill");
+                    if (statusPill && !isVoiceListening) statusPill.style.display = "none";
+                }, 2000);
+                return;
+            }
+
+            // Immediate visual feedback
+            updateVoiceState(true);
+            showVoiceStatus("🎙️ Requesting microphone access... (If prompted, click <strong>Allow</strong>)", false);
+
+            // 1. Explicitly request microphone access via getUserMedia to trigger Chrome's permission prompt if needed
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    // Release the temporary stream
+                    stream.getTracks().forEach(function (t) { t.stop(); });
+                } catch (err) {
+                    console.warn("Microphone getUserMedia error:", err);
+                    updateVoiceState(false);
+                    if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+                        showVoiceStatus("🚫 <strong>Microphone Blocked:</strong> Click the 🔒 icon in the URL bar (next to localhost) -> set <strong>Microphone</strong> to <strong>Allow</strong> -> reload page.", true);
+                        alert("Microphone permission was not allowed.\n\nTo enable:\n1. Click the lock 🔒 or tune icon in the Chrome URL bar next to localhost:8081\n2. Set 'Microphone' to 'Allow'\n3. Refresh the page (F5) and click the mic again.");
+                    } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+                        showVoiceStatus("⚠️ <strong>No Microphone Found:</strong> No physical microphone detected on your computer.", true);
+                        alert("No physical microphone was detected on this computer.\n\nPlease plug in a headset or microphone and try again.");
+                    } else {
+                        showVoiceStatus("⚠️ Microphone access error: " + err.message, true);
+                    }
+                    return;
+                }
+            }
+
+            // 2. Check if online (Google Chrome Web Speech API requires internet to reach Google speech servers)
+            if (typeof navigator.onLine !== "undefined" && !navigator.onLine) {
+                updateVoiceState(false);
+                showVoiceStatus("⚠️ <strong>Internet required:</strong> Google Chrome speech recognition requires an active internet connection to Google Speech servers.", true);
+                alert("Internet connection required for Speech-to-Text.\n\nGoogle Chrome sends audio to Google's cloud speech recognition engine to transcribe text. Your computer appears to be offline. Please connect to the internet (Wi-Fi or hotspot) to use the microphone.");
                 return;
             }
 
             try {
+                if (voiceRecognition) {
+                    try { voiceRecognition.abort(); } catch (e) { }
+                }
+
                 voiceRecognition = new SpeechRecognition();
-                voiceRecognition.continuous = false;
+                voiceRecognition.continuous = true;
                 voiceRecognition.interimResults = true;
 
-                // Set speech recognition language based on active selected language
                 var activeConfig = languageConfig[currentLanguage] || languageConfig["en"];
-                voiceRecognition.lang = activeConfig.speechLang;
+                voiceRecognition.lang = (activeConfig && activeConfig.speechLang) ? activeConfig.speechLang : "en-US";
 
-                voiceRecognition.onstart = function () {
-                    isVoiceListening = true;
-                    updateVoiceState(true);
-                };
+        voiceRecognition.onstart = function () {
+            isVoiceListening = true;
+            updateVoiceState(true);
+            showVoiceStatus("🔴 <strong>Listening...</strong> Speak your symptoms clearly now (click mic again to stop)", false);
+        };
 
-                voiceRecognition.onresult = function (event) {
-                    var userInput = document.getElementById("userInput");
-                    if (!userInput) return;
+        voiceRecognition.onresult = function (event) {
+            var userInput = document.getElementById("userInput");
+            if (!userInput) return;
 
-                    var currentTranscript = "";
-                    for (var i = 0; i < event.results.length; i++) {
-                        currentTranscript += event.results[i][0].transcript;
-                    }
-
-                    if (currentTranscript) {
-                        userInput.value = currentTranscript;
-                        userInput.focus();
-                    }
-                };
-
-                voiceRecognition.onerror = function (event) {
-                    console.warn("Speech recognition notice:", event.error);
-                    isVoiceListening = false;
-                    updateVoiceState(false);
-
-                    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-                        alert("Microphone permission was not allowed.\n\nTo enable:\n1. Click the lock 🔒 icon next to the URL in your browser.\n2. Set 'Microphone' to 'Allow'.\n3. Click the mic button again.");
-                    } else if (event.error === "network") {
-                        alert("Speech recognition network error. Please check your internet connection.");
-                    }
-                };
-
-                voiceRecognition.onend = function () {
-                    isVoiceListening = false;
-                    updateVoiceState(false);
-                    var userInput = document.getElementById("userInput");
-                    if (userInput && userInput.value.trim().length > 0) {
-                        userInput.focus();
-                    }
-                };
-
-                voiceRecognition.start();
-            } catch (err) {
-                console.error("Speech recognition startup error:", err);
-                isVoiceListening = false;
-                updateVoiceState(false);
+            var fullTranscript = "";
+            for (var i = 0; i < event.results.length; i++) {
+                fullTranscript += event.results[i][0].transcript;
             }
+
+            if (fullTranscript.trim()) {
+                userInput.value = fullTranscript;
+                userInput.focus();
+                showVoiceStatus("🎙️ Heard: \"<em>" + escapeHtml(fullTranscript) + "</em>\"", false);
+            }
+        };
+
+        voiceRecognition.onerror = function (event) {
+            console.warn("Speech recognition notice:", event.error);
+
+            // Ignore transient no-speech so natural speech pauses don't cancel recording
+            if (event.error === "no-speech") {
+                showVoiceStatus("🎙️ Still listening... speak into your microphone", false);
+                return;
+            }
+
+            isVoiceListening = false;
+            updateVoiceState(false);
+
+            if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                showVoiceStatus("🚫 <strong>Microphone blocked:</strong> Click the 🔒 / tune icon in your URL bar, set <strong>Microphone</strong> to <strong>Allow</strong>, then refresh.", true);
+                alert("Microphone permission was denied.\n\nPlease click the lock 🔒 or settings icon in your Chrome URL bar next to localhost:8081 and toggle Microphone to 'Allow'.");
+            } else if (event.error === "network") {
+                showVoiceStatus("⚠️ <strong>Speech network error:</strong> Chrome speech recognition requires an active internet connection to Google's speech cloud. Please check your Wi-Fi/Internet connection.", true);
+                alert("Speech Recognition Network Error.\n\nGoogle Chrome sends audio to Google's cloud speech recognition engine to transcribe text. Your computer appears to have no internet access or is blocking google.com.\n\nPlease connect your computer to Wi-Fi/Internet to use voice typing, or type your question directly in the text box.");
+            } else if (event.error === "audio-capture") {
+                showVoiceStatus("⚠️ <strong>No microphone detected:</strong> Please check your microphone connection in Windows sound settings.", true);
+            } else if (event.error === "language-not-supported") {
+                try {
+                    voiceRecognition.lang = "en-US";
+                    voiceRecognition.start();
+                } catch (e) { }
+            } else {
+                showVoiceStatus("⚠️ Speech recognition error: " + event.error, true);
+            }
+        };
+
+        voiceRecognition.onend = function () {
+            isVoiceListening = false;
+            updateVoiceState(false);
+            var userInput = document.getElementById("userInput");
+            if (userInput && userInput.value.trim().length > 0) {
+                userInput.focus();
+                showVoiceStatus("✓ Voice input captured! Click <strong>Send ➤</strong> or press Enter.", false);
+            }
+        };
+
+        voiceRecognition.start();
+            } catch (err) {
+            console.error("Speech recognition startup error:", err);
+            isVoiceListening = false;
+            updateVoiceState(false);
+            showVoiceStatus("⚠️ Could not start speech recognition: " + err.message, true);
+        }
         }
 
         function updateVoiceState(listening) {
@@ -981,7 +1211,7 @@
             if (micBtn) {
                 if (listening) {
                     micBtn.classList.add("listening");
-                    micBtn.title = "Listening... Click to stop";
+                    micBtn.title = "Listening to your symptoms... Click to stop";
                     micBtn.setAttribute("aria-label", "Listening... Click to stop");
                 } else {
                     micBtn.classList.remove("listening");
@@ -1005,8 +1235,11 @@
 
             if (statusPill) {
                 statusPill.style.display = listening ? "flex" : "none";
+                statusPill.style.background = "#fef2f2";
+                statusPill.style.border = "1px solid #fecaca";
                 var statusSpan = statusPill.querySelector("span:last-child");
                 if (statusSpan) {
+                    statusSpan.style.color = "#991b1b";
                     statusSpan.textContent = activeConfig.listeningText;
                 }
             }
@@ -1024,7 +1257,7 @@
         window.toggleSpeech = toggleSpeech;
         window.stopSpeaking = stopSpeaking;
 
-        window.addEventListener("DOMContentLoaded", function () {
+        function initPage() {
             checkDirectStatus();
             setLanguage(currentLanguage);
             setupVoiceInput();
@@ -1039,13 +1272,19 @@
             }
             if (userInput) {
                 userInput.onkeydown = function (e) {
-                    if (e.key === "Enter") {
+                    if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
                         sendMessage();
                     }
                 };
             }
-        });
+        }
+
+        if (document.readyState === "loading") {
+            window.addEventListener("DOMContentLoaded", initPage);
+        } else {
+            initPage();
+        }
     </script>
 
 </body>
