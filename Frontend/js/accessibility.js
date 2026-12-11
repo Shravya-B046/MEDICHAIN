@@ -1788,7 +1788,20 @@
             return;
         }
 
-        // Keep Accessibility features running silently in the background without rendering a visible toolbar box
+        // Keep Accessibility status region + visible compact Spacebar command guide bar
+        if (!document.getElementById("a11yVoiceShortcutStrip")) {
+            var topbarHeader = document.querySelector("header.topbar");
+            if (topbarHeader && topbarHeader.parentNode) {
+                var strip = document.createElement("div");
+                strip.id = "a11yVoiceShortcutStrip";
+                strip.setAttribute("role", "note");
+                strip.style.cssText = "margin:-12px 0 18px 0;padding:10px 14px;border-radius:10px;background:#0f172a;border:1.5px solid #facc15;color:#f8fafc;font-size:12.5px;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;";
+                strip.innerHTML =
+                    '<span>🎙️ <strong style="color:#fde047;">Press SPACEBAR:</strong> Switch tabs • Ask AI Assistant • Say <em>"Stop"</em> to pause • Say <em>"Close MEDICHAIN"</em> to exit</span>' +
+                    '<button type="button" onclick="MedichainA11y.closeApp()" style="padding:5px 11px;border-radius:7px;border:1px solid #f87171;background:#7f1d1d;color:#ffffff;font-weight:700;font-size:12px;cursor:pointer;">🛡️ Close MEDICHAIN</button>';
+                topbarHeader.parentNode.insertBefore(strip, topbarHeader.nextSibling);
+            }
+        }
         if (!document.getElementById("a11yStatusText")) {
             var liveRegion = document.createElement("div");
             liveRegion.id = "a11yStatusText";
