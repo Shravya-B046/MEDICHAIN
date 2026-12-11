@@ -103,7 +103,7 @@
             <h4>MAIN MENU</h4>
 
             <ul>
-                <li><a href="index.html" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text">
+                <li><a href="dashboard.html" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text">
                             Dashboard</span></a></li>
                 <li><a href="assistant.html" class="active" title="AI Health Assistant"><span
                             class="nav-icon">🩺</span><span class="nav-text"> AI Health Assistant</span></a></li>
@@ -317,6 +317,7 @@
     <!-- Core Scripts with Cache Buster -->
     <script src="js/api.js?v=20261121_live2"></script>
     <script src="js/script.js?v=20261121_live2"></script>
+    <script src="js/accessibility.js?v=2.1"></script>
 
     <!-- Embedded Fail-Safe Assistant Handler (Direct & Resilient) -->
     <script>
@@ -487,6 +488,20 @@
 
             if (input) input.value = "";
             clearSelectedImage();
+
+            // Handle global website commands, logout, location checks, & website-question navigation in chat
+            if (!fileToUpload && question && window.MedichainA11y && typeof window.MedichainA11y.handleGlobalCommand === "function") {
+                var cmdResult = window.MedichainA11y.handleGlobalCommand(question, { allowSamePageNotice: false });
+                if (cmdResult) {
+                    var replyText = (typeof cmdResult === "object" && cmdResult.message) ? cmdResult.message : "✓ Command executed.";
+                    var cmdMsg = document.createElement("div");
+                    cmdMsg.className = "message bot-message";
+                    cmdMsg.innerHTML = '<p><strong>' + escapeHtml(replyText) + '</strong></p>';
+                    chatMessages.appendChild(cmdMsg);
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                    return;
+                }
+            }
 
             if (sendBtn) sendBtn.disabled = true;
             chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -771,22 +786,35 @@
             var voices = window.speechSynthesis.getVoices();
             if (!voices || !voices.length) return null;
 
-            // 1. Try matching target language if requested (e.g. "en-IN")
-            if (targetLang) {
-                var langLower = targetLang.toLowerCase();
-                var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
-                if (exact) return exact;
+            var langLower = (targetLang || "en-IN").toLowerCase();
+            var indianNames = ["heera", "ravi", "neerja", "prabhat", "veena", "rishi", "india", "indian"];
 
-                var prefix = langLower.split("-")[0];
+            // 1. Exact regional voice match (e.g. "en-IN", "kn-IN", "hi-IN", "mr-IN")
+            var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
+            if (exact) return exact;
+
+            // 2. Prefer Indian English voices (Microsoft Heera / Ravi / Google English India)
+            var indianVoice = voices.find(function (v) {
+                var vl = (v.lang || "").toLowerCase();
+                var vn = (v.name || "").toLowerCase();
+                return vl === "en-in" || vl === "en_in" || indianNames.some(function (n) { return vn.indexOf(n) !== -1; });
+            });
+
+            var prefix = langLower.split("-")[0];
+            if (prefix !== "en") {
                 var prefixMatch = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith(prefix); });
                 if (prefixMatch) return prefixMatch;
             }
 
-            // 2. Default to English voice (Microsoft David, Zira, Mark, Google US English)
+            if (indianVoice) return indianVoice;
+
+            // 3. Fallback to UK English, then general English
+            var gbVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === "en-gb"; });
+            if (gbVoice) return gbVoice;
+
             var enVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith("en"); });
             if (enVoice) return enVoice;
 
-            // 3. Fallback to first available system voice
             return voices[0] || null;
         }
 
@@ -856,23 +884,33 @@
         }
 
         function playViaSpeechSynthesis(textToSpeak, btn) {
+            if (window.MedichainA11y && typeof window.MedichainA11y.speak === "function") {
+                var targetLang = (languageConfig[currentLanguage] && languageConfig[currentLanguage].speechLang) || "en-IN";
+                window.MedichainA11y.speak(textToSpeak, {
+                    lang: targetLang,
+                    onDone: function () {
+                        if (activeSpeakingBtn === btn) stopSpeaking();
+                    }
+                });
+                return;
+            }
             if (!("speechSynthesis" in window)) {
                 stopSpeaking();
                 return;
             }
-            var targetLang = (languageConfig[currentLanguage] && languageConfig[currentLanguage].speechLang) || "en-US";
+            var targetLang = (languageConfig[currentLanguage] && languageConfig[currentLanguage].speechLang) || "en-IN";
             var bestVoice = getBestVoice(targetLang);
 
             var utterance = new SpeechSynthesisUtterance(textToSpeak);
             utterance.volume = 1.0;
-            utterance.rate = 1.0;
+            utterance.rate = 0.83;
             utterance.pitch = 1.0;
 
             if (bestVoice) {
                 utterance.voice = bestVoice;
                 utterance.lang = bestVoice.lang;
             } else {
-                utterance.lang = "en-US";
+                utterance.lang = "en-IN";
             }
 
             utterance.onend = function () {
@@ -1129,7 +1167,7 @@
                 voiceRecognition.interimResults = true;
 
                 var activeConfig = languageConfig[currentLanguage] || languageConfig["en"];
-                voiceRecognition.lang = (activeConfig && activeConfig.speechLang) ? activeConfig.speechLang : "en-US";
+                voiceRecognition.lang = (activeConfig && activeConfig.speechLang) ? activeConfig.speechLang : "en-IN";
 
         voiceRecognition.onstart = function () {
             isVoiceListening = true;
@@ -1175,7 +1213,7 @@
                 showVoiceStatus("⚠️ <strong>No microphone detected:</strong> Please check your microphone connection in Windows sound settings.", true);
             } else if (event.error === "language-not-supported") {
                 try {
-                    voiceRecognition.lang = "en-US";
+                    voiceRecognition.lang = "en-IN";
                     voiceRecognition.start();
                 } catch (e) { }
             } else {
