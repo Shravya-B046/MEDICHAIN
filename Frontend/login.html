@@ -5,8 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MEDICHAIN | Sign In</title>
-    <link rel="stylesheet" href="css/style.css?v=13.0">
+    <link rel="stylesheet" href="css/style.css?v=14.0">
     <style>
+        .role-selector-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
         .mode-status-bar {
             display: flex;
             align-items: center;
@@ -337,17 +341,13 @@
                 </div>
             </section>
 
-            <!-- Role Selector Buttons (Patient, Doctor, Hospital Admin) -->
+            <!-- Role Selector Buttons (Patient, Hospital Admin) -->
             <div class="role-selector-container">
                 <label class="role-label">Select Your Role:</label>
                 <div class="role-selector-grid">
                     <button type="button" class="role-tab active" id="roleTabPatient" onclick="selectRole('patient')">
                         <span class="role-icon">👤</span>
                         <span class="role-name">Patient</span>
-                    </button>
-                    <button type="button" class="role-tab" id="roleTabDoctor" onclick="selectRole('doctor')">
-                        <span class="role-icon">🩺</span>
-                        <span class="role-name">Doctor</span>
                     </button>
                     <button type="button" class="role-tab" id="roleTabAdmin" onclick="selectRole('admin')">
                         <span class="role-icon">🏥</span>
@@ -409,19 +409,11 @@
                     <span id="btnText">Sign In as Patient</span>
                     <span id="btnSpinner" style="display: none;">⏳ Authenticating...</span>
                 </button>
-
-                <button type="button" class="quick-demo-btn" onclick="quickDemoLogin()"
-                    style="width: 100%; margin-top: 10px; padding: 12px; background: #e0f2fe; color: #0369a1; border: 2px dashed #0284c7; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    ⚡ Quick Demo Sign-In (Open AI Assistant Directly)
-                </button>
             </form>
 
-            <!-- Footer Links -->
-            <div class="auth-footer">
-                <p>Need an account? <a href="#" onclick="handleRegisterNotice(event)">Request Portal Access</a></p>
-                <div id="backToDashWrapper" style="display: none;">
-                    <a href="dashboard.html" class="back-home">← Return to Dashboard</a>
-                </div>
+            <!-- Back link when already signed in -->
+            <div class="auth-footer" id="backToDashWrapper" style="display: none;">
+                <a href="dashboard.html" class="back-home">← Return to Dashboard</a>
             </div>
 
         </div>
@@ -434,27 +426,17 @@
                 portal: "Patient Portal",
                 badgeIcon: "👤",
                 badgeText: "Accessing: <strong>Patient Portal</strong>",
-                description: "Access personal health records, AI Assistant & consultations",
+                description: "Access personal health records, AI Assistant, Reports & Emergency requests",
                 placeholder: "patient@medichain.org",
                 btnText: "Sign In as Patient",
                 redirect: "dashboard.html"
             },
-            doctor: {
-                title: "Doctor",
-                portal: "Doctor & Clinician Portal",
-                badgeIcon: "🩺",
-                badgeText: "Accessing: <strong>Doctor & Clinician Portal</strong>",
-                description: "Access triage, ICU status & emergency patient requests",
-                placeholder: "doctor@hospital.org",
-                btnText: "Sign In as Doctor",
-                redirect: "resources.html"
-            },
             admin: {
                 title: "Hospital Admin",
-                portal: "Hospital Admin Dashboard",
+                portal: "Hospital Admin Portal",
                 badgeIcon: "🏥",
-                badgeText: "Accessing: <strong>Hospital Admin Dashboard</strong>",
-                description: "Manage beds, medicine stock & facility operations",
+                badgeText: "Accessing: <strong>Admin Portal (Dispatch & Resources)</strong>",
+                description: "Manage emergency dispatch, hospital beds, ICU & registered facilities",
                 placeholder: "admin@hospital.org",
                 btnText: "Sign In as Hospital Admin",
                 redirect: "admin.html"
@@ -469,7 +451,6 @@
             const config = ROLES[roleKey];
 
             document.getElementById("roleTabPatient").classList.toggle("active", roleKey === "patient");
-            document.getElementById("roleTabDoctor").classList.toggle("active", roleKey === "doctor");
             document.getElementById("roleTabAdmin").classList.toggle("active", roleKey === "admin");
 
             document.getElementById("portalDescription").textContent = config.description;
@@ -548,7 +529,7 @@
 
             setTimeout(() => {
                 const userData = {
-                    email: email,
+                    email: email.toLowerCase(),
                     role: config.title,
                     portal: config.portal,
                     roleKey: currentRole,
@@ -560,6 +541,13 @@
                 } else {
                     sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
                 }
+                const displayAlphaName = email.split("@")[0].replace(/[^a-zA-Z\s]/g, " ").replace(/\s+/g, " ").trim();
+                if (displayAlphaName) {
+                    localStorage.setItem("medichain_patient_name", displayAlphaName);
+                } else {
+                    localStorage.removeItem("medichain_patient_name");
+                }
+                sessionStorage.removeItem("medichain_welcomed_once");
 
                 showAlert(`Authenticated as ${config.title}! Redirecting to ${config.portal}...`, "success");
 
@@ -578,28 +566,6 @@
                 showAlert("Please enter your email address to receive password reset instructions.", "error");
                 document.getElementById("email").focus();
             }
-        }
-
-        function handleRegisterNotice(e) {
-            e.preventDefault();
-            const config = ROLES[currentRole];
-            showAlert(`Self-registration for ${config.title} requires hospital verification. Please contact the MEDICHAIN administrator.`, "error");
-        }
-
-        function quickDemoLogin() {
-            const userData = {
-                email: "patient@medichain.org",
-                role: "Patient",
-                portal: "Patient Portal",
-                roleKey: "patient",
-                loginTime: new Date().toISOString()
-            };
-            localStorage.setItem("medichain_auth", JSON.stringify(userData));
-            sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
-            showAlert("Quick Demo Authenticated! Loading AI Health Assistant...", "success");
-            setTimeout(() => {
-                window.location.href = "assistant.html";
-            }, 500);
         }
 
         let voiceAuthState = "idle"; // "idle" | "listening" | "confirming"

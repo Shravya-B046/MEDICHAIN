@@ -367,15 +367,25 @@
         return tabNames[pageKey || getCurrentPageKey()] || "MEDICHAIN";
     }
 
+    function getPortalRoleKey() {
+        try {
+            var raw = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
+            var parsed = raw ? JSON.parse(raw) : null;
+            return parsed && parsed.roleKey ? String(parsed.roleKey).toLowerCase() : "patient";
+        } catch (e) {
+            return "patient";
+        }
+    }
+
     function getTabContentsDescription(pageKey) {
         var key = pageKey || getCurrentPageKey();
         var descriptions = {
-            dashboard: "At the top is Platform Overview with Hospitals Connected, Available Beds, and Active Emergencies. Below are 4 feature cards to click: Explore Assistant, View Resources, Manage Emergency, and Analyze Report. Left menu has all tabs and Logout is at top right. Press Spacebar anytime to speak — say What is on this screen, Click followed by any button name, or say any tab name.",
-            assistant: "At the top are Language selector, Upload Image or File, and Clear Chat. In the middle are chat replies with Speak Out Loud buttons. At the bottom chat bar, the plus button on the left attaches images or reports, middle box is for typing, mic button is on the right, and Send is at far right. Press Spacebar anytime to ask a health question, say Click Clear Chat, or say What is on this screen.",
-            resources: "At the top are 6 cards showing Total Beds, Available Beds, Occupied Beds, ICU Beds, Doctors On Duty, and Ambulances. Below are a search box, category filter, Refresh Data button, and the resource details table. Press Spacebar anytime and say What is on this screen, Click Refresh Data, or Read summary.",
-            emergency: "At the top are 4 emergency overview cards. In the middle is the emergency request form with Emergency Type, Triage Priority, Incident Location with Use Current Location button, Destination Hospital, and red Submit Emergency Request button. Below are case filter tabs with Dispatch and Resolve buttons. Press Spacebar anytime and say What is on this screen, Click Use Current Location, or say any tab name.",
-            reports: "This screen has three sections from top to bottom. Top section, Upload Medical Report: has Choose File to open File Explorer and upload a PDF, JPG, or PNG report, and the blue Analyze Report button directly below it. Middle section, Preliminary Analysis: shows your scanned report summary. Bottom section, Multi-Report Comparison: has Load Sample Reports at top right, Report 1 and Report 2 upload slots, Add Report button, and Compare Reports button. Press Spacebar anytime to talk — say What is on this screen, Click Choose File, Click Analyze Report, Click Load Sample Reports, or say any tab name.",
-            admin: "At the top are 4 Platform Overview cards, followed by 3 shortcut cards to Manage Hospitals, View Emergencies, and View Reports. Below is the Register a New Hospital form with Add Hospital button and the Registered Hospitals table. Press Spacebar anytime and say What is on this screen, Click Manage Hospitals, or say any tab name."
+            dashboard: "The 3 core features here are AI Health Assistant, Emergency Coordination, and AI Preliminary Report Analysis.",
+            assistant: "Here you have AI Health Assistant chat, quick health topics, voice input, medicine scan, language selector, and Speak Out Loud.",
+            resources: "Here you have bed availability, ICU beds, doctors on duty, ambulances, search and category filter, and the resource details table.",
+            emergency: "Here you can select Emergency Type or Other, set location using GPS or voice, choose a nearby hospital, and send your emergency request to the Admin Dispatch Portal.",
+            reports: "Here you have Upload Medical Report, Analyze Report button, and Preliminary Analysis. Press Spacebar and say Open File Explorer to choose files or a folder, or say Select followed by your report name.",
+            admin: "Here you have Platform Overview, the Emergency Dispatch Queue to dispatch ambulances and resolve requests, Hospital Management, and Hospital Resources."
         };
         return descriptions[key] || "Press Spacebar anytime to speak a voice command, ask what is on this screen, or open another tab.";
     }
@@ -462,10 +472,10 @@
         var el = best.el;
         if (el.tagName === "INPUT" && el.type === "file") {
             if (el.id === "reportFile" && typeof global.openReportsFileExplorer === "function") {
-                global.openReportsFileExplorer(true, false);
+                global.openReportsFileExplorer(false, false);
                 return true;
             }
-            speakText("Opening File Explorer for " + best.label + ". Press Spacebar once back in MEDICHAIN anytime.");
+            speakText("Opening File Explorer for " + best.label + ". On the left side are Desktop, Downloads, and Documents; select your PDF or image report file on the right and click Open or press Enter to upload it. Press Spacebar once back in MEDICHAIN anytime.");
             setTimeout(function () {
                 try { el.click(); } catch (e) { }
             }, 650);
@@ -529,7 +539,7 @@
             if (h) parts.push("Hospitals connected: " + h.textContent.trim() + ".");
             if (b) parts.push("Available beds: " + b.textContent.trim() + ".");
             if (e) parts.push("Active emergencies: " + e.textContent.trim() + ".");
-            parts.push("Say Assistant, Hospital Resources, Emergency, or Report Analysis to switch tabs.");
+            parts.push("Say Assistant, Emergency, or Report Analysis to switch tabs.");
         } else if (key === "resources") {
             var tb = document.getElementById("resTotalBeds");
             var ab = document.getElementById("resAvailableBeds");
@@ -781,6 +791,24 @@
         var currentKey = getCurrentPageKey();
         var navTarget = detectNavigationTarget(lower);
         if (navTarget) {
+            var isAdminUser = getPortalRoleKey() === "admin";
+            var isAdminTarget = navTarget.url.indexOf("admin") === 0 || navTarget.url.indexOf("resources") === 0;
+            if (!isAdminUser && isAdminTarget) {
+                playTone("error");
+                var deniedMsg = navTarget.label + " is only available in the Hospital Admin Portal. Please sign in as Hospital Admin to access it.";
+                speakText(deniedMsg);
+                return { handled: true, message: "🔒 " + deniedMsg };
+            }
+            if (isAdminUser && !isAdminTarget) {
+                if (navTarget.url.indexOf("emergency") === 0) {
+                    navTarget = { url: "admin.html#dispatchSection", label: "Emergency Dispatch" };
+                } else {
+                    playTone("error");
+                    var adminNote = navTarget.label + " is inside the Patient Portal. You are currently in the Hospital Admin Portal.";
+                    speakText(adminNote);
+                    return { handled: true, message: "🔒 " + adminNote };
+                }
+            }
             if (navTarget.url.indexOf(currentKey) === 0 && !options.allowSamePageNotice) {
                 playTone("nav");
                 speakText("You are already in the " + navTarget.label + " tab. " + (currentKey === "reports" ? "Press Spacebar and say Click Choose File to open File Explorer, or say Click Analyze Report, or What is on this screen." : ""), {
@@ -803,6 +831,319 @@
         return false;
     }
 
+    function handleEmergencyVoiceCommand(raw, lower) {
+        // Let explicit cross-tab / utility / global status commands fall through to handleGlobalCommand
+        var isExplicitGlobalNav =
+            /\b(navigate(\s+me)?\s+to|go\s+(back\s+)?to|take\s+me\s+to|switch\s+to|open\s+(the\s+)?(dashboard|assistant|report|reports|hospital\s+resources|resources|admin))\b/.test(lower) ||
+            /\b(dashboard|assistant|report\s+analysis|hospital\s+resources|admin\s+panel|log\s*out|logout|sign\s*out|where\s+am\s+i|what\s+is\s+happening|read\s+page|slower|faster|speed|zoom|contrast|standard\s+view|change\s+mode|help|commands)\b/.test(lower) ||
+            /^(open\s+)?emergency(\s+coordination|\s+section|\s+tab|\s+page)?$/.test(lower);
+        if (isExplicitGlobalNav) return false;
+
+        var emgType = document.getElementById("emgType");
+        var emgCustomWrap = document.getElementById("emgCustomTypeWrap");
+        var emgCustom = document.getElementById("emgCustomType");
+        var emgPriority = document.getElementById("emgPriority");
+        var emgLoc = document.getElementById("emgLocation");
+        var emgHosp = document.getElementById("emgHospital");
+
+        // Case filter tabs
+        if (typeof global.filterEmergencyView === "function") {
+            if (/\b(all\s+cases|show\s+all)\b/.test(lower)) {
+                global.filterEmergencyView("all");
+                playTone("nav");
+                speakText("Showing all emergency cases.");
+                return true;
+            }
+            if (/\b(yet\s+to\s+dispatch|pending\s+cases)\b/.test(lower)) {
+                global.filterEmergencyView("pending");
+                playTone("nav");
+                speakText("Showing yet to dispatch emergency cases.");
+                return true;
+            }
+            if (/\b(ambulance\s+dispatched|dispatched\s+cases)\b/.test(lower)) {
+                global.filterEmergencyView("dispatched");
+                playTone("nav");
+                speakText("Showing ambulance dispatched cases.");
+                return true;
+            }
+            if (/\b(resolved\s+cases|closed\s+cases)\b/.test(lower)) {
+                global.filterEmergencyView("resolved");
+                playTone("nav");
+                speakText("Showing resolved emergency cases.");
+                return true;
+            }
+        }
+
+        // Destination / Nearby Hospital explicit command
+        if (/^(select|choose|pick|set|use)?\s*(the\s+)?(nearest|closest|first|second|third|fourth|fifth|\d+|destination)\s+hospital\b/i.test(lower) ||
+            /^(destination(\s+hospital)?|hospital)\s*(is|to|:)?\s+/i.test(lower)) {
+            var list = Array.isArray(global.nearbyHospitalsCache) ? global.nearbyHospitalsCache : [];
+            if (list.length > 0 && typeof global.selectNearbyHospital === "function") {
+                var hIdx = -1;
+                if (/\b(nearest|closest|first|1st|one)\b/.test(lower)) hIdx = 0;
+                else if (/\b(second|2nd|two)\b/.test(lower)) hIdx = 1;
+                else if (/\b(third|3rd|three)\b/.test(lower)) hIdx = 2;
+                else if (/\b(fourth|4th|four)\b/.test(lower)) hIdx = 3;
+                else if (/\b(fifth|5th|five)\b/.test(lower)) hIdx = 4;
+                else {
+                    var numMatch = lower.match(/\b(\d+)\b/);
+                    if (numMatch) {
+                        var parsedH = parseInt(numMatch[1], 10) - 1;
+                        if (parsedH >= 0 && parsedH < list.length) hIdx = parsedH;
+                    }
+                }
+                if (hIdx === -1) {
+                    var hospQuery = lower
+                        .replace(/\b(select|choose|pick|set|use|destination|nearby|to|the|my|a|please|is)\b/g, " ")
+                        .replace(/\s+/g, " ")
+                        .trim();
+                    var bestScore = 0;
+                    var bestIdx = -1;
+                    var tokens = hospQuery.split(/\s+/).filter(function (t) { return t && t !== "hospital" && t !== "hospitals"; });
+                    for (var i = 0; i < list.length; i++) {
+                        var hNameLower = (list[i].name || "").toLowerCase();
+                        var score = 0;
+                        if (hospQuery && hNameLower.indexOf(hospQuery) !== -1) score += 100;
+                        for (var t = 0; t < tokens.length; t++) {
+                            if (hNameLower.indexOf(tokens[t]) !== -1) score += 20 + tokens[t].length;
+                        }
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestIdx = i;
+                        }
+                    }
+                    if (bestScore > 0) hIdx = bestIdx;
+                }
+                if (hIdx >= 0 && hIdx < list.length) {
+                    global.selectNearbyHospital(hIdx, false);
+                    playTone("success");
+                    speakText("Destination hospital selected: " + list[hIdx].name + ".");
+                    return true;
+                }
+            }
+            if (emgHosp) {
+                var typedHosp = raw
+                    .replace(/^(select|choose|pick|set|destination(\s+hospital)?(\s+to|\s+is)?|hospital(\s+is|\s+to)?)\s*/i, "")
+                    .trim() || raw;
+                emgHosp.value = typedHosp;
+                emgHosp.dispatchEvent(new Event("input", { bubbles: true }));
+                playTone("success");
+                speakText("Destination hospital set to " + typedHosp + ".");
+                return true;
+            }
+        }
+
+        // Parse full multi-slot sentence (Emergency Type + Incident Location + Priority + GPS + Submit)
+        var working = raw
+            .replace(/\b(tiger|trigger|trial)\s+(prior\w*)/gi, "triage $2")
+            .trim();
+        var spokenParts = [];
+
+        function toTitleCaseLabel(str) {
+            return (str || "")
+                .split(/\s+/)
+                .filter(Boolean)
+                .map(function (w) {
+                    return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+                })
+                .join(" ");
+        }
+
+        function formatShortEmergencyLabel(str) {
+            var cleaned = (str || "").trim();
+            // Strip any trailing cut-off priority / location / hospital phrases so only the emergency remains
+            cleaned = cleaned
+                .replace(/[,;]*\s*\b(?:(?:triage|tiger|trigger|trial)\s+prior\w*|triage|priority|incident\s+loc\w*|location|destination|hospital)\b[\s\S]*$/i, "")
+                .trim();
+
+            // Strip conversational wrappers repeatedly ("the emergency type has ...", "select emergency type as ...", etc.)
+            for (var pass = 0; pass < 3; pass++) {
+                cleaned = cleaned
+                    .replace(/^(?:please\s+|kindly\s+)?(?:set|select|choose|pick|make|enter|fill|put|take|give|use|add)\s+/i, "")
+                    .replace(/^(?:there\s+is|i\s+have|i\s+got|patient\s+has|someone\s+has|suffering\s+from)\s+/i, "")
+                    .replace(/^(?:the|my|a|an)\s+/i, "")
+                    .replace(/^(?:other\s+emergency(\s+type)?|other\s+type|others|other|emergency\s+type|emergency|type)\s*(?:is|as|has|was|to|:|-)?\s*/i, "")
+                    .replace(/^(?:is|as|has|was|to|:|-)\s+/i, "")
+                    .trim();
+            }
+
+            cleaned = cleaned
+                .replace(/[\s,.;:!?-]+$/g, "")
+                .replace(/\s+\b(?:and|or|with|at|near|in|is|as|has)$/i, "")
+                .trim();
+
+            return toTitleCaseLabel(cleaned);
+        }
+
+        // A. Submit intent
+        var wantsSubmit = false;
+        if (/^(submit|send|log|confirm)(\s+(the\s+|my\s+)?emergency(\s+request)?)?$/i.test(working)) {
+            wantsSubmit = true;
+            working = "";
+        } else if (/(?:,|\band\b|\bthen\b)\s*(submit|send\s+request|submit\s+emergency(\s+request)?)\s*$/i.test(working)) {
+            wantsSubmit = true;
+            working = working.replace(/(?:,|\band\b|\bthen\b)\s*(submit|send\s+request|submit\s+emergency(\s+request)?)\s*$/i, "").trim();
+        }
+
+        // B. GPS / Use Current Location intent
+        var wantsGps = false;
+        var gpsRe = /\b(use\s+(my\s+)?current\s+location|detect\s+(my\s+)?location|current\s+location|my\s+location|use\s+gps|gps|locate\s+me|find\s+nearby\s+hospitals?|nearby\s+hospitals?)\b/i;
+        if (gpsRe.test(working)) {
+            wantsGps = true;
+            working = working.replace(gpsRe, " ").replace(/[,;]+/g, " ").replace(/\s+/g, " ").trim();
+        }
+
+        // C. Priority extraction (handles "triage priority high", "triage priority has critical", or trailing cut-off "triage prior...")
+        var chosenPriority = "";
+        var priExplicitRe = /(?:,|\band\b)?\s*\b(?:(?:triage\s+)?priority(?:\s+(?:is|as|has|to|of))?\s+(critical|immediate|high|urgent|medium|low)|(critical|high|medium|low)\s+priority|immediate|urgent)\b/i;
+        var priMatch = working.match(priExplicitRe) || (/^(critical|high|medium|low)$/i.test(working.trim()) ? working.match(/^(critical|high|medium|low)$/i) : null);
+        if (priMatch && emgPriority) {
+            var pTxt = priMatch[0].toLowerCase();
+            if (/critical|immediate/.test(pTxt)) chosenPriority = "Critical";
+            else if (/high|urgent/.test(pTxt)) chosenPriority = "High";
+            else if (/medium/.test(pTxt)) chosenPriority = "Medium";
+            else if (/low/.test(pTxt)) chosenPriority = "Low";
+            if (chosenPriority) {
+                emgPriority.value = chosenPriority;
+                if (typeof global.handlePriorityChange === "function") global.handlePriorityChange();
+                working = working.replace(priMatch[0], " ").replace(/^\s*(?:,|and)\s*|\s*(?:,|and)\s*$/gi, "").replace(/\s+/g, " ").trim();
+                spokenParts.push("Triage priority set to " + chosenPriority);
+            }
+        }
+        // Strip incomplete cut-off priority keywords so they never pollute Emergency Type
+        working = working.replace(/[,;]*\s*\b(?:triage\s+prior\w*|priority\s*(?:is|as|has|to)?)\s*$/i, "").trim();
+
+        // D. Location extraction from combined sentence (e.g., "Road accident at Kadri Toll Gate" or "location as Bejai")
+        var extractedLoc = "";
+        var explicitLocMatch = working.match(/(?:,|\band\b)?\s*\b(?:incident\s+location|my\s+location|location|address|place)\s*(?:is|as|has|to|:|-)?\s+(.+)$/i);
+        if (explicitLocMatch && explicitLocMatch[1]) {
+            extractedLoc = explicitLocMatch[1].replace(/^(is|as|has|to|:|-)\s*/i, "").replace(/[\s,.;]+$/, "").trim();
+            working = working.slice(0, explicitLocMatch.index).replace(/\s*(?:,|and)\s*$/i, "").trim();
+        } else if (!wantsGps) {
+            var prepMatch = working.match(/\b(?:at|near|in|around|beside|opposite|from)\s+([a-z0-9][a-z0-9\s,.\-]+)$/i);
+            if (prepMatch && prepMatch[1]) {
+                var candidate = prepMatch[1].trim();
+                var nonLocationBodyWords = /^(chest|heart|breathing|breath|head|leg|arm|stomach|abdomen|back|throat|neck|hand|foot|eye|ear|pain|emergency|distress)$/i;
+                if (!nonLocationBodyWords.test(candidate)) {
+                    extractedLoc = candidate.replace(/[\s,.;]+$/, "").trim();
+                    working = working.slice(0, prepMatch.index).replace(/\s*(?:,|and)\s*$/i, "").trim();
+                }
+            }
+        }
+
+        // E. Emergency Type selection from remaining emergency phrase
+        var cleanedEmergencyPhrase = working.trim();
+        var presetMap = [
+            { re: /\b(road\s+accident|accident|car\s+crash|bike\s+crash|traffic\s+crash|crash|collision)\b/i, value: "Road Accident" },
+            { re: /\b(cardiac(\s+arrest|\s+emergency)?|heart\s+attack|chest\s+pain|pain\s+in\s+chest|heart)\b/i, value: "Cardiac Emergency" },
+            { re: /\b(respiratory(\s+distress)?|breathing|difficulty\s+(in\s+)?breathing|breathless|shortness\s+of\s+breath|asthma|breath)\b/i, value: "Respiratory Distress" },
+            { re: /\b(stroke(\s+symptoms)?|paralysis|brain\s+stroke)\b/i, value: "Stroke Symptoms" },
+            { re: /\b(trauma|fall|fracture|broken\s+bone)\b/i, value: "Trauma / Fall" },
+            { re: /\b(general\s+acute(\s+emergency)?|general\s+emergency|acute\s+emergency)\b/i, value: "General Acute Emergency" }
+        ];
+
+        var matchedPreset = "";
+        var explicitOtherPrefix = /\b(?:other(\s+emergency)?|others|emergency(\s+type)?\s+(?:is|as|has|to)|type\s+(?:is|as|has|to))\b/i.test(cleanedEmergencyPhrase);
+        var explicitOtherOnly = /\b(?:other(\s+emergency)?|others)\b/i.test(cleanedEmergencyPhrase);
+        if (cleanedEmergencyPhrase && !global._a11yAwaitingCustomEmergency && !explicitOtherOnly) {
+            for (var p = 0; p < presetMap.length; p++) {
+                if (presetMap[p].re.test(cleanedEmergencyPhrase)) {
+                    matchedPreset = presetMap[p].value;
+                    break;
+                }
+            }
+        }
+
+        var shortLabel = formatShortEmergencyLabel(cleanedEmergencyPhrase);
+        var isOnlyOtherKeyword = /^(other|others|other\s+emergency|other\s+type|custom\s+emergency)$/i.test(cleanedEmergencyPhrase) || (!shortLabel && explicitOtherPrefix);
+
+        var listenForCustomNext = false;
+        if (matchedPreset && emgType) {
+            emgType.value = matchedPreset;
+            if (emgCustomWrap) emgCustomWrap.style.display = "none";
+            if (emgCustom) { emgCustom.required = false; emgCustom.value = ""; }
+            global._a11yAwaitingCustomEmergency = false;
+            spokenParts.push("Emergency type selected: " + matchedPreset);
+        } else if (isOnlyOtherKeyword) {
+            if (emgType) emgType.value = "Other";
+            if (emgCustomWrap) emgCustomWrap.style.display = "block";
+            if (emgCustom) { emgCustom.required = true; emgCustom.value = ""; }
+            global._a11yAwaitingCustomEmergency = true;
+            spokenParts.push("Other emergency type selected");
+            if (!extractedLoc && !wantsGps && !wantsSubmit) {
+                listenForCustomNext = true;
+            }
+        } else if (shortLabel) {
+            var shouldTreatAsCustomType =
+                global._a11yAwaitingCustomEmergency ||
+                explicitOtherPrefix ||
+                (emgType && emgType.value === "Other" && (!emgCustom || !emgCustom.value.trim())) ||
+                (emgType && !emgType.value && !extractedLoc && !wantsGps) ||
+                Boolean(extractedLoc || wantsGps);
+
+            if (shouldTreatAsCustomType && emgType && emgCustom) {
+                emgType.value = "Other";
+                if (emgCustomWrap) emgCustomWrap.style.display = "block";
+                emgCustom.required = true;
+                emgCustom.value = shortLabel;
+                global._a11yAwaitingCustomEmergency = false;
+                spokenParts.push("Emergency type selected as Other: " + shortLabel);
+            } else if (!extractedLoc) {
+                extractedLoc = cleanedEmergencyPhrase;
+            }
+        }
+
+        // F. Apply Incident Location or GPS
+        if (extractedLoc && emgLoc) {
+            emgLoc.value = extractedLoc;
+            emgLoc.dispatchEvent(new Event("change", { bubbles: true }));
+            spokenParts.push("Incident location set to " + extractedLoc + ". Searching nearby hospitals");
+        } else if (wantsGps) {
+            global._a11yAwaitingCustomEmergency = false;
+            var locBtn = document.getElementById("btnUseCurrentLocation");
+            if (locBtn) locBtn.click();
+            spokenParts.push("Detecting your current location and finding nearby hospitals");
+        }
+
+        // G. Apply Submit if requested
+        if (wantsSubmit) {
+            if (emgType && emgType.value === "Other" && (!emgCustom || !emgCustom.value.trim())) {
+                global._a11yAwaitingCustomEmergency = true;
+                playTone("error");
+                speakText("Please speak your custom emergency type before submitting.", {
+                    onDone: function () {
+                        try { startSpacebarVoiceCommand(); } catch (e) { }
+                    }
+                });
+                return true;
+            }
+            var subBtn = document.getElementById("emgSubmitBtn");
+            if (subBtn) {
+                playTone("success");
+                subBtn.click();
+                return true;
+            }
+        }
+
+        if (spokenParts.length > 0) {
+            playTone("success");
+            var suffix = "";
+            if (listenForCustomNext) {
+                suffix = ". Speak your emergency now.";
+            } else if (!extractedLoc && !wantsGps && emgLoc && !emgLoc.value.trim()) {
+                suffix = ". Now say Use Current Location or speak your incident location.";
+            }
+            speakText(spokenParts.join(". ") + suffix, listenForCustomNext ? {
+                onDone: function () {
+                    try { startSpacebarVoiceCommand(); } catch (e) { }
+                }
+            } : undefined);
+            return true;
+        }
+
+        return false;
+    }
+
     function routeSpokenCommand(transcript) {
         var raw = (transcript || "").trim();
         var lower = raw.toLowerCase().replace(/[.,!?]+$/g, "").trim();
@@ -816,62 +1157,32 @@
 
         var currentKey = getCurrentPageKey();
 
+        // Page-Specific Voice Actions on Emergency Coordination BEFORE generic nav matching
+        if (currentKey === "emergency") {
+            if (handleEmergencyVoiceCommand(raw, lower)) return;
+        }
+
         // Page-Specific Voice Actions on Report Analysis BEFORE generic nav matching
         if (currentKey === "reports") {
-            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
+            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|where\s+am\s+i|what\s+is\s+happening|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
             var isReportSectionSelf = /\b(report\s+analysis(\s+(tab|page|section))?|reports?\s+(tab|page|section))\b/.test(lower);
 
             if (!isOtherTabNav && !isReportSectionSelf) {
-                if (/\b(list|what|show|read)\s+(my\s+|all\s+)?(reports?|files?|folders?)\b/.test(lower) || /\b(what\s*(is|all\s*is)?\s*(inside|in\s+this\s+folder|in\s+file\s+explorer))\b/.test(lower)) {
-                    if (typeof global.describeExplorerLocation === "function") {
+                if (/\b(list|what|show|read)\s+(my\s+|all\s+)?reports?\b/.test(lower)) {
+                    if (typeof global.listVoiceReports === "function") {
                         playTone("nav");
-                        global.describeExplorerLocation();
+                        global.listVoiceReports();
                         return;
                     }
                 }
-                if (/^(next|next\s+(item|file|folder|report)|move\s+down|down)$/.test(lower)) {
-                    if (typeof global.moveExplorerFocus === "function") {
-                        playTone("nav");
-                        global.moveExplorerFocus(1);
-                        return;
-                    }
-                }
-                if (/^(previous|prev|previous\s+(item|file|folder|report)|move\s+up|up)$/.test(lower)) {
-                    if (typeof global.moveExplorerFocus === "function") {
-                        playTone("nav");
-                        global.moveExplorerFocus(-1);
-                        return;
-                    }
-                }
-                if (/^(go\s+back|back|parent(\s+folder)?|up\s+(one\s+)?(folder|level)|previous\s+folder)$/.test(lower)) {
-                    if (typeof global.goBackExplorerFolder === "function") {
-                        playTone("nav");
-                        global.goBackExplorerFolder();
-                        return;
-                    }
-                }
-                if (/\b(switch\s+folder|change\s+folder|different\s+folder)\b/.test(lower)) {
+                if (/\b(file\s*explorer|open\s+explorer|browse|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower)) {
                     if (typeof global.openReportsFileExplorer === "function") {
                         playTone("success");
-                        global.openReportsFileExplorer(true, false, true);
+                        global.openReportsFileExplorer(false, false);
                         return;
                     }
                 }
-                if (/\b(file\s*explorer|open\s+explorer|browse|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower) && !(typeof global.hasReportMatchForVoice === "function" && global.hasReportMatchForVoice(raw))) {
-                    if (typeof global.openReportsFileExplorer === "function") {
-                        playTone("success");
-                        global.openReportsFileExplorer(true, false);
-                        return;
-                    }
-                }
-                if (/^(open|open\s+(this|it)|click|click\s+(this|it)|select\s+(this|it))$/.test(lower)) {
-                    if (typeof global.activateFocusedExplorerItem === "function") {
-                        playTone("success");
-                        global.activateFocusedExplorerItem(false);
-                        return;
-                    }
-                }
-                if ((/\b(select|choose|pick|open|click|upload|scan)\b/.test(lower) || (typeof global.hasReportMatchForVoice === "function" && global.hasReportMatchForVoice(raw))) && !/^(analyze|analyse|check|submit|start)(\s+report)?$/.test(lower) && !/\b(load\s+sample|add\s+report|compare\s+report)\b/.test(lower)) {
+                if (/\b(select|choose|pick|open|scan)\b/.test(lower) && !/^(analyze|analyse|check|submit|start)(\s+report)?$/.test(lower)) {
                     if (typeof global.selectReportByVoice === "function") {
                         var alsoAnalyze = /\b(analyze|analyse|scan)\b/.test(lower);
                         playTone("success");
@@ -906,7 +1217,7 @@
             if (/\b(upload|choose|select|pick|file|explorer)\b/.test(lower)) {
                 if (typeof global.openReportsFileExplorer === "function") {
                     playTone("success");
-                    global.openReportsFileExplorer(true, false);
+                    global.openReportsFileExplorer(/\b(folder|directory)\b/.test(lower), false);
                     return;
                 }
             }
@@ -936,19 +1247,6 @@
                 chatInput.value = raw;
                 playTone("success");
                 global.sendMessage();
-                return;
-            }
-        }
-
-        if (currentKey === "emergency") {
-            var emgDesc = document.getElementById("emgDesc");
-            var emgType = document.getElementById("emgType");
-            if (/\b(chest|heart|cardiac)\b/.test(lower) && emgType) emgType.value = "Cardiac Emergency";
-            else if (/\b(accident|road|crash)\b/.test(lower) && emgType) emgType.value = "Road Accident";
-            if (emgDesc) {
-                emgDesc.value = raw;
-                playTone("success");
-                speakText("Filled emergency description: " + raw + ". Press Tab to review and submit.");
                 return;
             }
         }
@@ -1058,17 +1356,26 @@
         overlay.setAttribute("aria-modal", "true");
         overlay.setAttribute("aria-label", "Quick Accessible Tab Menu");
 
+        var isAdminUser = getPortalRoleKey() === "admin";
+        var menuLinksHtml = isAdminUser
+            ? (
+                '    <a href="admin.html" class="a11y-menu-link">⚙️ Admin Dashboard</a>' +
+                '    <a href="admin.html#dispatchSection" class="a11y-menu-link">🚑 Emergency Dispatch Queue</a>' +
+                '    <a href="resources.html" class="a11y-menu-link">🏥 Hospital Beds &amp; ICU Resources</a>'
+            )
+            : (
+                '    <a href="dashboard.html" class="a11y-menu-link">🏠 Dashboard Overview</a>' +
+                '    <a href="assistant.html" class="a11y-menu-link">🩺 AI Health Assistant &amp; Medicine Scanner</a>' +
+                '    <a href="emergency.html" class="a11y-menu-link">🚨 Emergency Coordination &amp; SOS</a>' +
+                '    <a href="reports.html" class="a11y-menu-link">📄 Medical Report Analysis</a>'
+            );
+
         overlay.innerHTML =
             '<div class="a11y-quick-menu-card">' +
             '  <h2>🧭 Quick Accessible Navigation</h2>' +
             '  <p>Use <strong>Tab / Arrow Keys</strong> to hear tabs and <strong>Enter</strong> to open, or press <strong>Escape</strong> to close.</p>' +
             '  <div class="a11y-quick-menu-list">' +
-            '    <a href="dashboard.html" class="a11y-menu-link">🏠 Dashboard Overview</a>' +
-            '    <a href="assistant.html" class="a11y-menu-link">🩺 AI Health Assistant &amp; Medicine Scanner</a>' +
-            '    <a href="reports.html" class="a11y-menu-link">📄 Medical Report Analysis</a>' +
-            '    <a href="resources.html" class="a11y-menu-link">🏥 Hospital Beds &amp; ICU Resources</a>' +
-            '    <a href="emergency.html" class="a11y-menu-link">🚨 Emergency Coordination &amp; SOS</a>' +
-            '    <a href="admin.html" class="a11y-menu-link">⚙️ Admin Panel</a>' +
+            menuLinksHtml +
             '    <button type="button" class="a11y-menu-link a11y-menu-close" onclick="MedichainA11y.toggleQuickMenu()">✕ Close Menu (Escape)</button>' +
             '  </div>' +
             '</div>';
@@ -1329,7 +1636,7 @@
             if (getCurrentPageKey() === "reports" && (e.code === "KeyO" || e.code === "KeyF") && !isTyping && !e.ctrlKey && !e.altKey && !e.metaKey) {
                 e.preventDefault();
                 if (typeof global.openReportsFileExplorer === "function") {
-                    global.openReportsFileExplorer(true, true);
+                    global.openReportsFileExplorer(false, true);
                 }
                 return;
             }
