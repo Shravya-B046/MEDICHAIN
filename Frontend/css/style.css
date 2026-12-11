@@ -1114,7 +1114,7 @@ body {
 
 .role-selector-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
 }
 
@@ -2210,6 +2210,33 @@ body.a11y-high-contrast textarea {
     background: #020617 !important;
     color: #ffffff !important;
     border: 2px solid #94a3b8 !important;
+}
+
+body.a11y-high-contrast .nearby-hospitals-box,
+body.a11y-high-contrast .nearby-hospital-card,
+body.a11y-high-contrast .report-compare-section {
+    background: #111827 !important;
+    color: #f8fafc !important;
+    border-color: #475569 !important;
+}
+
+body.a11y-high-contrast .nearby-hospital-name {
+    color: #fde047 !important;
+}
+
+body.a11y-high-contrast .nearby-hospital-addr {
+    color: #cbd5e1 !important;
+}
+
+body.a11y-high-contrast .nearby-hospital-card.selected {
+    border-color: #facc15 !important;
+    background: #1e293b !important;
+}
+
+body.a11y-high-contrast .demo-label {
+    background: #1e293b !important;
+    color: #38bdf8 !important;
+    border-color: #38bdf8 !important;
 }
 
 body.a11y-high-contrast :focus-visible {

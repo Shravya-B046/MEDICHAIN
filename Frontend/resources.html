@@ -8,13 +8,14 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Hospital Resources | MEDICHAIN</title>
-    <link rel="stylesheet" href="css/style.css?v=13.0">
+    <link rel="stylesheet" href="css/style.css?v=14.0">
     <script>
         (function () {
             var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
             if (!auth) { window.location.replace("login.html"); }
         })();
     </script>
+    <script src="js/portal-guard.js?v=1.1"></script>
     <script src="js/api.js"></script>
 </head>
 
@@ -102,42 +103,36 @@
                     <h3>🛏️ Total Beds</h3>
                     <h1 id="resTotalBeds">250</h1>
                     <p>Registered beds</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🟢 Available Beds</h3>
                     <h1 id="resAvailableBeds">186</h1>
                     <p>Currently available</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🔴 Occupied Beds</h3>
                     <h1 id="resOccupiedBeds">64</h1>
                     <p>Currently occupied</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🏥 ICU Beds</h3>
                     <h1 id="resIcuBeds">18</h1>
                     <p>Available ICU beds</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>👨‍⚕️ Doctors On Duty</h3>
                     <h1 id="resDoctors">32</h1>
                     <p>Available medical staff</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🚑 Available Ambulances</h3>
                     <h1 id="resAmbulances">08</h1>
                     <p>Ready for dispatch</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
             </section>
@@ -229,8 +224,8 @@
     </div>
 
     <script src="js/api.js?v=13.0"></script>
-    <script src="js/script.js?v=13.0"></script>
-    <script src="js/accessibility.js?v=2.1"></script>
+    <script src="js/script.js?v=19.0"></script>
+    <script src="js/accessibility.js?v=2.7"></script>
 
 </body>
 

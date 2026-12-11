@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class EmergencyBase(BaseModel):
     case_id: str = Field(..., max_length=20, description="Unique case code, e.g. EMG001")
+    patient_email: Optional[str] = Field(None, max_length=150, description="Email of submitting patient/user")
     emergency_type: str = Field(..., max_length=100, description="Nature of incident")
     location: str = Field(..., max_length=150, description="Incident location")
     hospital_name: str = Field(..., max_length=150, description="Assigned hospital")
@@ -14,6 +15,7 @@ class EmergencyBase(BaseModel):
 
 class EmergencyCreate(BaseModel):
     case_id: Optional[str] = Field(None, max_length=20, description="Unique case code, or auto-generated if omitted")
+    patient_email: Optional[str] = Field(None, max_length=150, description="Email of submitting patient/user")
     emergency_type: str = Field(..., max_length=100, description="Nature of incident")
     location: str = Field(..., max_length=150, description="Incident location")
     hospital_name: str = Field(..., max_length=150, description="Assigned hospital")

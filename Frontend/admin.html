@@ -8,14 +8,15 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>MEDICHAIN | Admin Panel</title>
-    <link rel="stylesheet" href="css/style.css?v=13.0">
+    <link rel="stylesheet" href="css/style.css?v=14.0">
     <script>
         (function () {
             var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
             if (!auth) { window.location.replace("login.html"); }
         })();
     </script>
-    <script src="js/api.js"></script>
+    <script src="js/portal-guard.js?v=1.1"></script>
+    <script src="js/api.js?v=16.0"></script>
 
     <style>
         .admin-form {
@@ -156,25 +157,22 @@
                 <div class="stat-card">
                     <h3>🏥 Hospitals</h3>
                     <h1 id="hospitalCount">24</h1>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🛏️ Available Beds</h3>
                     <h1>186</h1>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🚑 Emergencies</h3>
-                    <h1>08</h1>
-                    <p class="demo-label">Demo data</p>
+                    <h1 id="adminEmergencyCount">08</h1>
+                    <p class="demo-label">Live dispatch queue</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>👨‍⚕️ Doctors</h3>
                     <h1>32</h1>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
             </section>
@@ -195,23 +193,165 @@
 
                 <div class="feature-card">
                     <div class="icon">🚨</div>
-                    <h3>Emergency Management</h3>
-                    <p>Monitor emergency requests.</p>
-                    <button onclick="window.location.href='emergency.html'">
-                        View Emergencies →
+                    <h3>Emergency Dispatch</h3>
+                    <p>Review patient emergency requests, dispatch ambulances, and resolve active cases.</p>
+                    <button onclick="document.getElementById('dispatchSection').scrollIntoView({behavior:'smooth'})">
+                        Manage Dispatch →
                     </button>
                 </div>
 
                 <div class="feature-card">
-                    <div class="icon">📄</div>
-                    <h3>Report Analysis</h3>
-                    <p>Access medical report analysis.</p>
-                    <button onclick="window.location.href='reports.html'">
-                        View Reports →
+                    <div class="icon">🏥</div>
+                    <h3>Hospital Resources</h3>
+                    <p>Monitor and manage hospital beds, ICU capacity, doctors, and ambulances.</p>
+                    <button onclick="window.location.href='resources.html'">
+                        View Resources →
                     </button>
                 </div>
 
             </section>
+
+            <!-- EMERGENCY DISPATCH QUEUE (Admin-Only Control Center) -->
+            <div class="admin-section" id="dispatchSection" style="margin-top: 26px;">
+                <h3 class="section-title">Emergency Dispatch Overview</h3>
+
+                <section class="stats">
+                    <div class="stat-card">
+                        <h3 id="emgTotal">05</h3>
+                        <p>Total Emergencies</p>
+                        <p class="demo-label">Patient requests synced</p>
+                    </div>
+
+                    <div class="stat-card">
+                        <h3 id="emgActive">02</h3>
+                        <p>Yet to Dispatch</p>
+                        <p class="demo-label">Action required</p>
+                    </div>
+
+                    <div class="stat-card">
+                        <h3 id="emgDispatched">02</h3>
+                        <p>Ambulances Dispatched</p>
+                        <p class="demo-label">En route</p>
+                    </div>
+
+                    <div class="stat-card">
+                        <h3 id="emgResolved">01</h3>
+                        <p>Resolved Cases</p>
+                        <p class="demo-label">Completed</p>
+                    </div>
+                </section>
+
+                <div class="emergency-filter-container">
+                    <div>
+                        <h2 class="section-title" style="margin-bottom: 2px;">Emergency Response Dispatch Queue</h2>
+                        <p style="color: #64748b; font-size: 13px; margin: 0;">Requests submitted from the Patient &amp; Doctor Portal appear here for ambulance assignment.</p>
+                    </div>
+                    <div class="emergency-filter-tabs">
+                        <button type="button" class="emg-tab-btn active" onclick="filterEmergencyView('all')" id="tabBtnAll">
+                            All Cases <span class="emg-tab-pill" id="countAll">0</span>
+                        </button>
+                        <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('pending')" id="tabBtnPending">
+                            ⏳ Yet to Dispatch <span class="emg-tab-pill pill-amber" id="countPending">0</span>
+                        </button>
+                        <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('dispatched')" id="tabBtnDispatched">
+                            🚑 Ambulance Dispatched <span class="emg-tab-pill pill-blue" id="countDispatched">0</span>
+                        </button>
+                        <button type="button" class="emg-tab-btn" onclick="filterEmergencyView('resolved')" id="tabBtnResolved">
+                            ✅ Resolved &amp; Closed <span class="emg-tab-pill pill-green" id="countResolved">0</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SECTION 1: YET TO DISPATCH -->
+                <section class="emergency-section-card section-pending" id="sectionPending">
+                    <div class="emergency-section-header">
+                        <div class="emergency-section-title">
+                            <span class="section-icon">⏳</span>
+                            <div>
+                                <h3>Yet to Dispatch (Action Required)</h3>
+                                <p>New patient emergency incidents awaiting immediate ambulance assignment and dispatch</p>
+                            </div>
+                        </div>
+                        <span class="section-counter-badge badge-amber" id="badgePendingCount">0 Awaiting Dispatch</span>
+                    </div>
+                    <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Case ID</th>
+                                    <th>Emergency Type</th>
+                                    <th>Incident Location</th>
+                                    <th>Designated Hospital</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBodyPending"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- SECTION 2: AMBULANCE DISPATCHED -->
+                <section class="emergency-section-card section-dispatched" id="sectionDispatched">
+                    <div class="emergency-section-header">
+                        <div class="emergency-section-title">
+                            <span class="section-icon">🚑</span>
+                            <div>
+                                <h3>Ambulance Dispatched (En Route)</h3>
+                                <p>Ambulances actively en route to the incident scene or in transit to medical facilities</p>
+                            </div>
+                        </div>
+                        <span class="section-counter-badge badge-blue" id="badgeDispatchedCount">0 En Route</span>
+                    </div>
+                    <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Case ID</th>
+                                    <th>Emergency Type</th>
+                                    <th>Incident Location</th>
+                                    <th>Receiving Hospital</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBodyDispatched"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- SECTION 3: RESOLVED & CLOSED -->
+                <section class="emergency-section-card section-resolved" id="sectionResolved">
+                    <div class="emergency-section-header">
+                        <div class="emergency-section-title">
+                            <span class="section-icon">✅</span>
+                            <div>
+                                <h3>Resolved &amp; Closed Emergencies</h3>
+                                <p>Patient successfully delivered, emergency resolved, and medical handover complete</p>
+                            </div>
+                        </div>
+                        <span class="section-counter-badge badge-green" id="badgeResolvedCount">0 Closed</span>
+                    </div>
+                    <div class="resource-table" style="box-shadow: none; margin-bottom: 0;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Case ID</th>
+                                    <th>Emergency Type</th>
+                                    <th>Incident Location</th>
+                                    <th>Hospital</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Outcome</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBodyResolved"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
 
             <!-- HOSPITAL REGISTRATION -->
             <div class="admin-section" id="hospitalSection">
@@ -285,7 +425,7 @@
 
     </div>
 
-    <script src="js/api.js"></script>
+    <script src="js/api.js?v=16.0"></script>
     <script>
 
         let hospitals = [];
@@ -441,8 +581,8 @@
         loadHospitals();
 
     </script>
-    <script src="js/script.js?v=10.0"></script>
-    <script src="js/accessibility.js?v=2.1"></script>
+    <script src="js/script.js?v=20.0"></script>
+    <script src="js/accessibility.js?v=2.7"></script>
 
 </body>
 

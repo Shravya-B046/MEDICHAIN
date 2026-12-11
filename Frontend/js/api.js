@@ -147,8 +147,9 @@
         },
 
         // Module 3: Emergency Coordination
-        getEmergencies: function() {
-            return this.request("/api/emergency");
+        getEmergencies: function(patientEmail) {
+            var q = patientEmail ? ("?patient_email=" + encodeURIComponent(patientEmail)) : "";
+            return this.request("/api/emergency" + q);
         },
 
         getEmergencySummary: function() {
