@@ -374,7 +374,7 @@
             assistant: "Here you have AI Health Assistant chat, quick health topics, voice input, medicine scan, language selector, and Speak Out Loud.",
             resources: "Here you have bed availability, ICU beds, doctors on duty, ambulances, search and category filter, and the resource details table.",
             emergency: "Here you have Emergency Overview counts, the emergency request form, and dispatch status filter tabs.",
-            reports: "Here you have Upload Medical Report, Browse Reports Folder, Analyze Report, and Preliminary Analysis. Press F for a reports folder, O for a file, or press Spacebar and say Open File Explorer. Once loaded, say Where am I, Next, Previous, Open, Go back, or Select followed by a report name.",
+            reports: "Here you have Upload Medical Report, Analyze Report button, and Preliminary Analysis. Press Spacebar and say Open File Explorer to choose files or a folder, or say Select followed by your report name.",
             admin: "Here you have Platform Overview, Hospital Management registration form, and registered hospitals list."
         };
         return descriptions[key] || "Press Spacebar to give a voice command or open another tab.";
@@ -716,61 +716,18 @@
 
         // Page-Specific Voice Actions on Report Analysis BEFORE generic nav matching
         if (currentKey === "reports") {
-            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
+            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|where\s+am\s+i|what\s+is\s+happening|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
             var isReportSectionSelf = /\b(report\s+analysis(\s+(tab|page|section))?|reports?\s+(tab|page|section))\b/.test(lower);
 
             if (!isOtherTabNav && !isReportSectionSelf) {
-                if (detectCurrentLocationQuestion(lower) || /\b(what\s*(is|all\s*is)?\s*(here|there|inside|in\s+file\s+explorer|in\s+this\s+folder)|read\s+folder|list\s+(my\s+|all\s+)?(reports?|files?|folders?)|show\s+(my\s+|all\s+)?(reports?|files?|folders?))\b/.test(lower)) {
-                    if (typeof global.describeExplorerLocation === "function") {
+                if (/\b(list|what|show|read)\s+(my\s+|all\s+)?reports?\b/.test(lower)) {
+                    if (typeof global.listVoiceReports === "function") {
                         playTone("nav");
-                        global.describeExplorerLocation();
+                        global.listVoiceReports();
                         return;
                     }
                 }
-                if (/\b(reconnect(\s+folder)?|reload\s+folder)\b/.test(lower)) {
-                    if (typeof global.reconnectSavedReportsFolder === "function") {
-                        playTone("success");
-                        global.reconnectSavedReportsFolder();
-                        return;
-                    }
-                }
-                if (/^(next|next\s+(item|file|folder|report)|move\s+down|down)$/.test(lower)) {
-                    if (typeof global.moveExplorerFocus === "function") {
-                        playTone("nav");
-                        global.moveExplorerFocus(1);
-                        return;
-                    }
-                }
-                if (/^(previous|prev|previous\s+(item|file|folder|report)|move\s+up|up)$/.test(lower)) {
-                    if (typeof global.moveExplorerFocus === "function") {
-                        playTone("nav");
-                        global.moveExplorerFocus(-1);
-                        return;
-                    }
-                }
-                if (/^(go\s+back|back|parent(\s+folder)?|up\s+(one\s+)?(folder|level)|previous\s+folder)$/.test(lower)) {
-                    if (typeof global.goBackExplorerFolder === "function") {
-                        playTone("nav");
-                        global.goBackExplorerFolder();
-                        return;
-                    }
-                }
-                if (/^(open|open\s+(this|it|selected)|click|click\s+(this|it)|select\s+(this|it)|enter)$/.test(lower)) {
-                    if (typeof global.activateFocusedExplorerItem === "function") {
-                        playTone("success");
-                        global.activateFocusedExplorerItem(false);
-                        return;
-                    }
-                }
-                if (/\b(click\s+analyze|analyze\s+(this|selected|it)|scan\s+(this|selected|it))\b/.test(lower) || /^(analyze|analyse|check|submit|start)(\s+(the\s+|my\s+)?report)?$/.test(lower)) {
-                    var abtn = document.getElementById("analyzeBtn");
-                    if (abtn) {
-                        playTone("success");
-                        abtn.click();
-                        return;
-                    }
-                }
-                if (/\b(file\s*explorer|open\s+explorer|browse\s+folder|open\s+folder|connect\s+folder|choose\s+folder|pick\s+folder|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower) && !/\bopen\s+folder\s+\w+/.test(lower)) {
+                if (/\b(file\s*explorer|open\s+explorer|browse\s+folder|open\s+folder|connect\s+folder|choose\s+folder|pick\s+folder|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower)) {
                     if (typeof global.openReportsFileExplorer === "function") {
                         var preferFolder = /\b(folder|directory)\b/.test(lower);
                         playTone("success");
@@ -778,11 +735,19 @@
                         return;
                     }
                 }
-                if (/\b(select|choose|pick|open|click|scan)\b/.test(lower)) {
+                if (/\b(select|choose|pick|open|scan)\b/.test(lower) && !/^(analyze|analyse|check|submit|start)(\s+report)?$/.test(lower)) {
                     if (typeof global.selectReportByVoice === "function") {
                         var alsoAnalyze = /\b(analyze|analyse|scan)\b/.test(lower);
                         playTone("success");
                         global.selectReportByVoice(raw, alsoAnalyze);
+                        return;
+                    }
+                }
+                if (/^(analyze|analyse|check|submit|start)(\s+(the\s+|my\s+)?report)?$/.test(lower) || /\b(analyze|analyse)\s+(this\s+|the\s+|my\s+)?report\b/.test(lower)) {
+                    var abtn = document.getElementById("analyzeBtn");
+                    if (abtn) {
+                        playTone("success");
+                        abtn.click();
                         return;
                     }
                 }
@@ -1193,65 +1158,23 @@
                 return;
             }
 
-            if (getCurrentPageKey() === "reports" && !isTyping && !e.ctrlKey && !e.altKey && !e.metaKey) {
-                if (e.code === "KeyO" || e.code === "KeyF") {
-                    e.preventDefault();
-                    if (typeof global.openReportsFileExplorer === "function") {
-                        global.openReportsFileExplorer(e.code === "KeyF", true);
-                    }
-                    return;
+            if (getCurrentPageKey() === "reports" && (e.code === "KeyO" || e.code === "KeyF") && !isTyping && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                e.preventDefault();
+                if (typeof global.openReportsFileExplorer === "function") {
+                    global.openReportsFileExplorer(e.code === "KeyF", true);
                 }
-                if (e.code === "KeyR") {
-                    e.preventDefault();
-                    if (typeof global.reconnectSavedReportsFolder === "function") {
-                        global.reconnectSavedReportsFolder();
-                    }
-                    return;
-                }
-                if (e.code === "KeyW") {
-                    e.preventDefault();
-                    if (typeof global.describeExplorerLocation === "function") {
-                        global.describeExplorerLocation();
-                    }
-                    return;
-                }
-                if (e.code === "Backspace") {
-                    e.preventDefault();
-                    if (typeof global.goBackExplorerFolder === "function") {
-                        global.goBackExplorerFolder();
-                    }
-                    return;
-                }
-                if ((e.code === "ArrowDown" || e.code === "ArrowUp") && !(active && active.closest && active.closest("#voiceReportButtons"))) {
-                    var lib = document.getElementById("voiceReportLibrary");
-                    if (lib && lib.style.display !== "none" && typeof global.moveExplorerFocus === "function") {
-                        e.preventDefault();
-                        global.moveExplorerFocus(e.code === "ArrowDown" ? 1 : -1);
-                        return;
-                    }
-                }
+                return;
             }
 
             if (e.code === "Space" && !isTyping) {
                 if (tag === "BUTTON" || tag === "A") {
-                    // On File Explorer items, Enter opens/selects while Spacebar stays free for Voice Assistant
-                    var isExplorerItem = active && active.hasAttribute && active.hasAttribute("data-idx");
-                    if (!isExplorerItem && active.getAttribute("onclick") && active.getAttribute("onclick").indexOf("startVoice") === -1) {
+                    // Let Enter click focused button, or if on toolbar Voice Command button, trigger voice
+                    if (active.getAttribute("onclick") && active.getAttribute("onclick").indexOf("startVoice") === -1) {
                         return;
                     }
                 }
                 e.preventDefault();
                 startSpacebarVoiceCommand();
-            }
-        });
-
-        // Prevent native Spacebar keyup from opening OS File Explorer when focus is on <input type="file">
-        window.addEventListener("keyup", function (e) {
-            if (e.code === "Space") {
-                var active = document.activeElement;
-                if (active && active.tagName === "INPUT" && active.type === "file") {
-                    e.preventDefault();
-                }
             }
         });
     }

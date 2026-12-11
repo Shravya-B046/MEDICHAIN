@@ -80,9 +80,7 @@
                 <br>
 
                 <input type="file" id="reportFile" accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Choose medical report file. Press Spacebar for voice assistant, F for computer folder, or Enter for File Explorer options."
-                    onfocus="announceChooseFileFocus()"
-                    onclick="return handleChooseFileClick(event)"
+                    aria-label="Choose medical report file from File Explorer. Press Enter to browse, or press O for files and F for folder."
                     onchange="handleReportFileSelect(this)">
                 <input type="file" id="reportFolderFallback" webkitdirectory multiple style="display:none;"
                     onchange="handleFolderFallbackSelect(this)">
@@ -95,13 +93,8 @@
                     </button>
                     <button type="button" id="browseExplorerBtn" onclick="openReportsFileExplorer(true, true)"
                         style="background: #0f766e;"
-                        aria-label="Open Windows Folder Picker to load reports into MEDICHAIN voice browser (Shortcut F)">
-                        📁 Browse Reports Folder (F)
-                    </button>
-                    <button type="button" id="reconnectExplorerBtn" onclick="reconnectSavedReportsFolder()"
-                        style="display: none; background: #0284c7;"
-                        aria-label="Reconnect previously saved reports folder (Shortcut R)">
-                        🔄 Reconnect Folder (R)
+                        aria-label="Open File Explorer to select reports folder for voice selection">
+                        📁 Browse Reports Folder
                     </button>
                 </div>
 
@@ -153,77 +146,16 @@
     <script src="js/api.js?v=20261118"></script>
     <script src="js/script.js?v=15.0"></script>
     <script src="js/report-compare.js?v=1.0"></script>
-    <script src="js/accessibility.js?v=2.3"></script>
+    <script src="js/accessibility.js?v=2.1"></script>
     <script>
         var _voiceReportsList = [];
         var _savedDirHandle = null;
         var _suppressNextSelectSpeech = false;
-        var _dirStack = [];
-        var _currentExplorerItems = [];
-        var _focusedExplorerIdx = 0;
-        var _activeSelectedFileName = "";
-        var _virtualRootNode = null;
-        var _bypassNativeFileClick = false;
 
         function speakReportMsg(msg) {
             if (window.MedichainA11y && window.MedichainA11y.isAccessible && window.MedichainA11y.isAccessible()) {
                 window.MedichainA11y.speak(msg);
             }
-        }
-
-        function speakReportMsgAndLeadIn(msg, ms) {
-            if (!(window.MedichainA11y && window.MedichainA11y.isAccessible && window.MedichainA11y.isAccessible())) {
-                return Promise.resolve();
-            }
-            window.MedichainA11y.speak(msg);
-            return new Promise(function (resolve) {
-                setTimeout(resolve, ms || 950);
-            });
-        }
-
-        function announceChooseFileFocus() {
-            speakReportMsg("Choose File button focused. Press Spacebar to use Voice Assistant, press F to link a computer folder and browse reports here by voice, or press O or Enter for Windows File Explorer.");
-        }
-
-        function handleChooseFileClick(event) {
-            if (_bypassNativeFileClick) {
-                _bypassNativeFileClick = false;
-                return true;
-            }
-            if (window.MedichainA11y && window.MedichainA11y.isAccessible && window.MedichainA11y.isAccessible()) {
-                if (event && event.preventDefault) event.preventDefault();
-                openAccessibleChooseFileGuide();
-                return false;
-            }
-            return true;
-        }
-
-        function openAccessibleChooseFileGuide() {
-            var box = document.getElementById("voiceReportLibrary");
-            if (box && _currentExplorerItems.length > 0) {
-                box.style.display = "block";
-                describeExplorerLocation();
-                return;
-            }
-            if (box) {
-                box.style.display = "block";
-                box.innerHTML =
-                    '<div style="padding:12px 14px;background:#f8fafc;border:2px solid #0f4c81;border-radius:10px;">' +
-                    '<div style="font-weight:700;color:#0f4c81;font-size:14px;margin-bottom:6px;">📂 Voice-Guided File Explorer Options</div>' +
-                    '<p style="font-size:13px;color:#334155;margin:0 0 10px 0;">Windows File Explorer popups cannot be read by a web browser alone (use <strong>Win + Ctrl + Enter</strong> for Windows Narrator if browsing Windows folders).</p>' +
-                    '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                    '<button type="button" onclick="openReportsFileExplorer(true, true)" style="padding:8px 12px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;">📁 Link Computer Folder (F)</button>' +
-                    '<button type="button" onclick="openReportsFileExplorer(false, true)" style="padding:8px 12px;border-radius:7px;border:1px solid #0f4c81;background:#fff;color:#0f4c81;font-weight:700;cursor:pointer;">🪟 Windows File Picker (O)</button>' +
-                    '</div></div>';
-            }
-            speakReportMsg(
-                "Windows File Explorer cannot be spoken directly by Chrome unless Windows Narrator is turned on with Windows Control Enter. " +
-                "Press F to link a folder from your computer once and browse all folders and reports inside MEDICHAIN by voice, or press O to open Windows File Picker."
-            );
-        }
-
-        function formatCleanVoiceName(name) {
-            return (name || "").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
         }
 
         function openReportsDb() {
@@ -273,263 +205,61 @@
 
         async function readReportsFromDirectoryHandle(dirHandle) {
             var entries = [];
-            async function scanDir(handle, depth, relPrefix) {
+            async function scanDir(handle, depth) {
                 for await (var entry of handle.values()) {
-                    if (entries.length >= 150) break;
+                    if (entries.length >= 100) break;
                     if (entry.kind === "file" && isSupportedReportName(entry.name)) {
-                        entries.push({ name: entry.name, relPath: relPrefix + entry.name, handle: entry, file: null });
-                    } else if (entry.kind === "directory" && depth < 2) {
-                        try { await scanDir(entry, depth + 1, relPrefix + entry.name + "/"); } catch (e) { }
+                        entries.push({ name: entry.name, handle: entry, file: null });
+                    } else if (entry.kind === "directory" && depth < 1) {
+                        try { await scanDir(entry, depth + 1); } catch (e) { }
                     }
                 }
             }
-            await scanDir(dirHandle, 0, "");
+            await scanDir(dirHandle, 0);
             entries.sort(function (a, b) { return a.name.localeCompare(b.name); });
             return entries;
         }
 
-        async function readImmediateDirectoryEntries(node) {
-            if (!node) return [];
-            if (node.virtualChildren) {
-                var vItems = node.virtualChildren.slice();
-                vItems.sort(function (a, b) {
-                    if (a.kind !== b.kind) return a.kind === "directory" ? -1 : 1;
-                    return a.name.localeCompare(b.name);
-                });
-                return vItems;
-            }
-            if (!node.handle) return [];
-            var dirs = [];
-            var files = [];
-            for await (var entry of node.handle.values()) {
-                if (entry.kind === "directory") {
-                    dirs.push({ kind: "directory", name: entry.name, handle: entry, file: null });
-                } else if (entry.kind === "file" && isSupportedReportName(entry.name)) {
-                    var sizeKb = null;
-                    try {
-                        var f = await entry.getFile();
-                        sizeKb = (f.size / 1024).toFixed(1);
-                        files.push({ kind: "file", name: entry.name, handle: entry, file: f, sizeKb: sizeKb });
-                    } catch (e) {
-                        files.push({ kind: "file", name: entry.name, handle: entry, file: null, sizeKb: null });
-                    }
-                }
-            }
-            dirs.sort(function (a, b) { return a.name.localeCompare(b.name); });
-            files.sort(function (a, b) { return a.name.localeCompare(b.name); });
-            return dirs.concat(files);
-        }
-
-        function getCurrentBreadcrumbText() {
-            if (!_dirStack.length) return "Selected Files";
-            return _dirStack.map(function (d) { return d.name; }).join(" > ");
-        }
-
-        function describeSingleExplorerItem(item, idx, total) {
-            if (!item) return "";
-            var pos = "Item " + (idx + 1) + " of " + total + ": ";
-            if (item.kind === "directory") {
-                return pos + "Folder, " + item.name + ". Press Enter or say Open to look inside this folder.";
-            }
-            var clean = formatCleanVoiceName(item.name);
-            var sizeStr = item.sizeKb ? (", " + item.sizeKb + " KB") : "";
-            var selectedNote = (_activeSelectedFileName && item.name === _activeSelectedFileName) ? ", currently selected" : "";
-            return pos + "Report file, " + clean + sizeStr + selectedNote + ". Press Enter or say Select or Analyze.";
-        }
-
-        function renderVoiceReportLibrary(activeFileName, focusIndex) {
-            if (typeof activeFileName === "string") {
-                _activeSelectedFileName = activeFileName;
-            }
+        function renderVoiceReportLibrary(activeFileName) {
             var box = document.getElementById("voiceReportLibrary");
             if (!box) return;
-
-            var items = _currentExplorerItems.length
-                ? _currentExplorerItems
-                : _voiceReportsList.map(function (r) {
-                    return { kind: "file", name: r.name, handle: r.handle, file: r.file, sizeKb: r.file ? (r.file.size / 1024).toFixed(1) : null };
-                });
-
-            if (!items.length && !_dirStack.length) {
+            if (!_voiceReportsList.length) {
                 box.style.display = "none";
                 box.innerHTML = "";
                 return;
             }
-
-            _currentExplorerItems = items;
-            if (typeof focusIndex === "number" && focusIndex >= 0 && focusIndex < items.length) {
-                _focusedExplorerIdx = focusIndex;
-            } else if (_focusedExplorerIdx >= items.length) {
-                _focusedExplorerIdx = Math.max(0, items.length - 1);
-            }
-
             box.style.display = "block";
-            var canGoBack = _dirStack.length > 1;
-            var breadcrumb = getCurrentBreadcrumbText();
-
-            var itemsHtml = items.length
-                ? items.slice(0, 50).map(function (item, idx) {
-                    var isSelected = _activeSelectedFileName && item.kind === "file" && item.name === _activeSelectedFileName;
-                    var isFocused = idx === _focusedExplorerIdx;
-                    var border = isFocused ? "2px solid #0f4c81" : (isSelected ? "2px solid #0284c7" : "1px solid #cbd5e1");
-                    var bg = isSelected ? "#e0f2fe" : (isFocused ? "#f0f9ff" : "#f8fafc");
-                    var icon = item.kind === "directory" ? "📁" : "📄";
-                    var meta = item.kind === "directory"
-                        ? "Folder — Enter/Open"
-                        : ((item.sizeKb ? item.sizeKb + " KB" : "Report") + (isSelected ? " ✓ Selected" : ""));
-                    return '<button type="button" role="option" aria-selected="' + (isFocused ? "true" : "false") + '" ' +
-                        'data-idx="' + idx + '" onclick="activateExplorerItem(' + idx + ', false)" ' +
-                        'style="display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:10px 12px;border-radius:8px;border:' + border + ';background:' + bg + ';color:#0f172a;cursor:pointer;font-size:13.5px;font-weight:' + ((isFocused || isSelected) ? "700" : "500") + ';">' +
-                        '<span>' + (idx + 1) + '. ' + icon + ' ' + escapeHtml(item.name) + '</span>' +
-                        '<span style="font-size:12px;color:#475569;white-space:nowrap;">' + escapeHtml(meta) + '</span>' +
-                        '</button>';
-                }).join("")
-                : '<div style="padding:12px;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;font-size:13px;">This folder has no PDF, PNG, or JPG reports or subfolders. Press Backspace or say "Go back".</div>';
+            var itemsHtml = _voiceReportsList.slice(0, 20).map(function (item, idx) {
+                var isSelected = activeFileName && item.name === activeFileName;
+                var border = isSelected ? "2px solid #0284c7" : "1px solid #cbd5e1";
+                var bg = isSelected ? "#e0f2fe" : "#f8fafc";
+                return '<button type="button" onclick="selectReportByIndex(' + idx + ')" ' +
+                    'style="text-align:left;padding:8px 12px;border-radius:8px;border:' + border + ';background:' + bg + ';color:#0f172a;cursor:pointer;font-size:13px;font-weight:' + (isSelected ? '700' : '500') + ';">' +
+                    (idx + 1) + '. ' + escapeHtml(item.name) + (isSelected ? ' ✓ Selected' : '') +
+                    '</button>';
+            }).join("");
 
             box.innerHTML =
-                '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;padding:8px 12px;background:#f1f5f9;border-radius:8px;border:1px solid #cbd5e1;">' +
-                '<div style="font-size:13px;font-weight:700;color:#0f4c81;">📍 Current Location: ' + escapeHtml(breadcrumb) + ' (' + items.length + ' items)</div>' +
-                '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-                (canGoBack ? '<button type="button" onclick="goBackExplorerFolder()" style="padding:5px 10px;border-radius:6px;border:1px solid #0f4c81;background:#ffffff;color:#0f4c81;font-size:12px;font-weight:700;cursor:pointer;">⬆️ Back (Backspace)</button>' : '') +
-                '<button type="button" onclick="describeExplorerLocation()" style="padding:5px 10px;border-radius:6px;border:1px solid #0f766e;background:#ffffff;color:#0f766e;font-size:12px;font-weight:700;cursor:pointer;">🔊 Read Location (W)</button>' +
+                '<div style="font-size:13px;font-weight:700;margin-bottom:8px;color:#0f4c81;">' +
+                '📂 Loaded Reports (' + _voiceReportsList.length + ') — Say "Select [report name]", or use Up/Down arrows & Enter:' +
                 '</div>' +
-                '</div>' +
-                '<div style="font-size:12px;color:#475569;margin-bottom:6px;">Voice / Keys: Say <strong>"Where am I"</strong>, <strong>"Next"</strong>, <strong>"Previous"</strong>, <strong>"Open"</strong>, <strong>"Go back"</strong>, <strong>"Select [name]"</strong>, or use ↑/↓ + Enter.</div>' +
-                '<div id="voiceReportButtons" role="listbox" aria-label="Accessible File Explorer Items" style="display:grid;gap:6px;max-height:260px;overflow-y:auto;">' + itemsHtml + '</div>';
+                '<div id="voiceReportButtons" style="display:grid;gap:6px;max-height:220px;overflow-y:auto;">' + itemsHtml + '</div>';
 
             var listContainer = document.getElementById("voiceReportButtons");
             if (listContainer) {
                 listContainer.addEventListener("keydown", function (e) {
-                    var btns = Array.prototype.slice.call(listContainer.querySelectorAll("button[data-idx]"));
-                    if (!btns.length) return;
+                    var btns = Array.prototype.slice.call(listContainer.querySelectorAll("button"));
+                    var idx = btns.indexOf(document.activeElement);
+                    if (idx === -1) return;
                     if (e.key === "ArrowDown") {
                         e.preventDefault();
-                        moveExplorerFocus(1);
+                        btns[(idx + 1) % btns.length].focus();
                     } else if (e.key === "ArrowUp") {
                         e.preventDefault();
-                        moveExplorerFocus(-1);
-                    } else if (e.key === "Backspace") {
-                        e.preventDefault();
-                        goBackExplorerFolder();
+                        btns[(idx - 1 + btns.length) % btns.length].focus();
                     }
                 });
             }
-        }
-
-        function focusCurrentExplorerButton(shouldScrollAndFocusDom) {
-            var listContainer = document.getElementById("voiceReportButtons");
-            if (!listContainer) return;
-            var btns = listContainer.querySelectorAll("button[data-idx]");
-            if (btns[_focusedExplorerIdx] && shouldScrollAndFocusDom) {
-                btns[_focusedExplorerIdx].focus();
-                btns[_focusedExplorerIdx].scrollIntoView({ block: "nearest" });
-            }
-        }
-
-        function moveExplorerFocus(delta) {
-            if (!_currentExplorerItems.length) {
-                speakReportMsg("No File Explorer items are loaded yet. Press F to choose a folder or O to pick a file.");
-                return false;
-            }
-            var total = _currentExplorerItems.length;
-            _focusedExplorerIdx = (_focusedExplorerIdx + delta + total) % total;
-            renderVoiceReportLibrary(_activeSelectedFileName, _focusedExplorerIdx);
-            focusCurrentExplorerButton(true);
-            speakReportMsg(describeSingleExplorerItem(_currentExplorerItems[_focusedExplorerIdx], _focusedExplorerIdx, total));
-            return true;
-        }
-
-        function describeExplorerLocation() {
-            if (!_currentExplorerItems.length && !_dirStack.length) {
-                speakReportMsg("You are in the Report Analysis tab. No folder or report is loaded in File Explorer yet. Press F to open Windows Folder Picker, or O to pick a single report file.");
-                return;
-            }
-            var dirs = _currentExplorerItems.filter(function (i) { return i.kind === "directory"; });
-            var files = _currentExplorerItems.filter(function (i) { return i.kind === "file"; });
-            var breadcrumb = getCurrentBreadcrumbText();
-            var parts = [
-                "You are in Report Analysis, inside File Explorer folder: " + breadcrumb + ".",
-                "There " + (dirs.length === 1 ? "is 1 folder" : "are " + dirs.length + " folders") +
-                " and " + (files.length === 1 ? "1 medical report" : files.length + " medical reports") + " here."
-            ];
-            if (_currentExplorerItems[_focusedExplorerIdx]) {
-                parts.push("Currently highlighted: " + describeSingleExplorerItem(_currentExplorerItems[_focusedExplorerIdx], _focusedExplorerIdx, _currentExplorerItems.length));
-            }
-            var listing = _currentExplorerItems.slice(0, 6).map(function (it, idx) {
-                return (idx + 1) + ", " + (it.kind === "directory" ? "folder " + it.name : formatCleanVoiceName(it.name));
-            }).join(". ");
-            if (listing) {
-                parts.push("Items here: " + listing + ".");
-            }
-            speakReportMsg(parts.join(" "));
-        }
-
-        async function openExplorerFolderNode(node, pushToStack) {
-            try {
-                if (pushToStack) {
-                    _dirStack.push(node);
-                }
-                _currentExplorerItems = await readImmediateDirectoryEntries(node);
-                _focusedExplorerIdx = 0;
-                renderVoiceReportLibrary(_activeSelectedFileName, 0);
-                focusCurrentExplorerButton(true);
-                describeExplorerLocation();
-                return true;
-            } catch (e) {
-                speakReportMsg("Could not read folder " + (node && node.name ? node.name : "") + ". Press R to reconnect your folder.");
-                return false;
-            }
-        }
-
-        async function goBackExplorerFolder() {
-            if (_dirStack.length <= 1) {
-                speakReportMsg("You are already at the top folder: " + getCurrentBreadcrumbText() + ".");
-                return false;
-            }
-            _dirStack.pop();
-            var parentNode = _dirStack[_dirStack.length - 1];
-            return await openExplorerFolderNode(parentNode, false);
-        }
-
-        async function activateExplorerItem(idx, alsoAnalyze) {
-            var item = _currentExplorerItems[idx];
-            if (!item) return false;
-            _focusedExplorerIdx = idx;
-
-            if (item.kind === "directory") {
-                return await openExplorerFolderNode({
-                    name: item.name,
-                    handle: item.handle || null,
-                    virtualChildren: item.virtualChildren || null
-                }, true);
-            }
-
-            try {
-                var fileObj = item.file || (item.handle ? await item.handle.getFile() : null);
-                if (!fileObj) return false;
-                item.file = fileObj;
-                await assignFileToReportInput(fileObj, true);
-                var cleanName = formatCleanVoiceName(fileObj.name);
-                if (alsoAnalyze) {
-                    speakReportMsg("Selected " + cleanName + ". Starting report analysis now.");
-                    analyzeReport();
-                } else {
-                    speakReportMsg("Selected report " + cleanName + ". Press Enter on Analyze Report, or say Analyze Report to scan it.");
-                }
-                return true;
-            } catch (e) {
-                speakReportMsg("Could not read that report file. Press R to reconnect your folder.");
-                return false;
-            }
-        }
-
-        async function activateFocusedExplorerItem(alsoAnalyze) {
-            if (!_currentExplorerItems.length) {
-                window._a11yPendingExplorerAction = _savedDirHandle ? "reconnect" : "folder";
-                speakReportMsg("No reports loaded yet. Press Spacebar once right now to open File Explorer.");
-                return false;
-            }
-            return await activateExplorerItem(_focusedExplorerIdx, alsoAnalyze);
         }
 
         async function assignFileToReportInput(fileObj, suppressSpeech) {
@@ -545,14 +275,11 @@
             _suppressNextSelectSpeech = !!suppressSpeech;
             handleReportFileSelect(fileInput);
             _suppressNextSelectSpeech = false;
-            renderVoiceReportLibrary(fileObj.name, _focusedExplorerIdx);
+            renderVoiceReportLibrary(fileObj.name);
             return true;
         }
 
         async function selectReportByIndex(idx, alsoAnalyze) {
-            if (_currentExplorerItems[idx] && _currentExplorerItems[idx].kind === "file") {
-                return await activateExplorerItem(idx, alsoAnalyze);
-            }
             var item = _voiceReportsList[idx];
             if (!item) return false;
             try {
@@ -560,7 +287,7 @@
                 if (!fileObj) return false;
                 item.file = fileObj;
                 await assignFileToReportInput(fileObj, true);
-                var cleanName = formatCleanVoiceName(fileObj.name);
+                var cleanName = fileObj.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
                 if (alsoAnalyze) {
                     speakReportMsg("Selected " + cleanName + ". Starting report analysis now.");
                     analyzeReport();
@@ -569,7 +296,7 @@
                 }
                 return true;
             } catch (e) {
-                speakReportMsg("Could not read the selected report file. Press R to reconnect your folder.");
+                speakReportMsg("Could not read the selected report file. Press Spacebar once to reconnect your folder.");
                 return false;
             }
         }
@@ -578,61 +305,62 @@
             var raw = (rawTranscript || "").trim();
             var lower = raw.toLowerCase().replace(/[.,!?]+$/g, "").trim();
 
-            if (!_currentExplorerItems.length && !_voiceReportsList.length && _savedDirHandle) {
+            if (!_voiceReportsList.length && _savedDirHandle) {
                 try {
                     var perm = await _savedDirHandle.queryPermission({ mode: "read" });
                     if (perm === "granted") {
-                        _dirStack = [{ name: _savedDirHandle.name, handle: _savedDirHandle }];
-                        _currentExplorerItems = await readImmediateDirectoryEntries(_dirStack[0]);
                         _voiceReportsList = await readReportsFromDirectoryHandle(_savedDirHandle);
-                        renderVoiceReportLibrary(_activeSelectedFileName, 0);
+                        renderVoiceReportLibrary();
                     }
                 } catch (e) { }
             }
 
-            if (!_currentExplorerItems.length && !_voiceReportsList.length) {
+            if (!_voiceReportsList.length) {
                 window._a11yPendingExplorerAction = _savedDirHandle ? "reconnect" : "folder";
                 speakReportMsg(
                     _savedDirHandle
-                        ? "Press Spacebar once right now to reconnect your saved reports folder."
-                        : "Press Spacebar once right now to open Windows File Explorer and choose your reports folder."
+                        ? "Press Spacebar once right now to reconnect your reports folder in File Explorer."
+                        : "Press Spacebar once right now to open File Explorer and choose your reports folder or files."
                 );
                 return false;
             }
 
-            // 1. Check ordinal/number selection against CURRENT folder items first
-            var pool = _currentExplorerItems.length ? _currentExplorerItems : _voiceReportsList;
+            // 1. Check ordinal/number selection ("first report", "report 2", "second", "last")
             var idx = -1;
             if (/\b(first|1st|one)\b/.test(lower)) idx = 0;
             else if (/\b(second|2nd|two)\b/.test(lower)) idx = 1;
             else if (/\b(third|3rd|three)\b/.test(lower)) idx = 2;
             else if (/\b(fourth|4th|four)\b/.test(lower)) idx = 3;
             else if (/\b(fifth|5th|five)\b/.test(lower)) idx = 4;
-            else if (/\blast\b/.test(lower)) idx = pool.length - 1;
+            else if (/\blast\b/.test(lower)) idx = _voiceReportsList.length - 1;
             else {
                 var numMatch = lower.match(/\b(\d+)\b/);
                 if (numMatch) {
                     var parsedIdx = parseInt(numMatch[1], 10) - 1;
-                    if (parsedIdx >= 0 && parsedIdx < pool.length) idx = parsedIdx;
+                    if (parsedIdx >= 0 && parsedIdx < _voiceReportsList.length) idx = parsedIdx;
                 }
             }
 
-            // 2. Fuzzy token matching against current folder (folders + files), then recursive files
-            var stopWords = ["select", "choose", "pick", "open", "click", "enter", "scan", "analyze", "analyse", "my", "the", "a", "an", "file", "folder", "directory", "report", "document", "please", "particular", "called", "named", "pdf", "jpg", "jpeg", "png"];
-            var queryTokens = lower.replace(/[_.-]+/g, " ").split(/\s+/).filter(function (t) {
-                return t && stopWords.indexOf(t) === -1;
-            });
-            var joinedQuery = queryTokens.join(" ");
+            // 2. Fuzzy filename token matching
+            if (idx === -1) {
+                var stopWords = ["select", "choose", "pick", "open", "scan", "analyze", "analyse", "my", "the", "a", "an", "file", "report", "document", "please", "particular", "called", "named", "pdf", "jpg", "jpeg", "png"];
+                var queryTokens = lower.replace(/[_.-]+/g, " ").split(/\s+/).filter(function (t) {
+                    return t && stopWords.indexOf(t) === -1;
+                });
+                var joinedQuery = queryTokens.join(" ");
 
-            if (idx === -1 && queryTokens.length) {
                 var bestScore = 0;
                 var bestIdx = -1;
-                for (var i = 0; i < _currentExplorerItems.length; i++) {
-                    var normName = _currentExplorerItems[i].name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[_.-]+/g, " ");
+                for (var i = 0; i < _voiceReportsList.length; i++) {
+                    var normName = _voiceReportsList[i].name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[_.-]+/g, " ");
                     var score = 0;
-                    if (joinedQuery && normName.indexOf(joinedQuery) !== -1) score += 100 + joinedQuery.length;
+                    if (joinedQuery && normName.indexOf(joinedQuery) !== -1) {
+                        score += 100 + joinedQuery.length;
+                    }
                     for (var q = 0; q < queryTokens.length; q++) {
-                        if (normName.indexOf(queryTokens[q]) !== -1) score += 20 + queryTokens[q].length;
+                        if (normName.indexOf(queryTokens[q]) !== -1) {
+                            score += 20 + queryTokens[q].length;
+                        }
                     }
                     if (score > bestScore) {
                         bestScore = score;
@@ -642,133 +370,93 @@
                 if (bestScore > 0) idx = bestIdx;
             }
 
-            if (idx >= 0 && idx < _currentExplorerItems.length) {
-                return await activateExplorerItem(idx, alsoAnalyze);
+            if (idx >= 0 && idx < _voiceReportsList.length) {
+                return await selectReportByIndex(idx, alsoAnalyze);
             }
 
-            // Fallback: search all nested files in _voiceReportsList
-            if (queryTokens.length && _voiceReportsList.length) {
-                var fScore = 0;
-                var fIdx = -1;
-                for (var j = 0; j < _voiceReportsList.length; j++) {
-                    var nName = _voiceReportsList[j].name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[_.-]+/g, " ");
-                    var sc = 0;
-                    if (joinedQuery && nName.indexOf(joinedQuery) !== -1) sc += 100 + joinedQuery.length;
-                    for (var k = 0; k < queryTokens.length; k++) {
-                        if (nName.indexOf(queryTokens[k]) !== -1) sc += 20 + queryTokens[k].length;
-                    }
-                    if (sc > fScore) {
-                        fScore = sc;
-                        fIdx = j;
-                    }
-                }
-                if (fScore > 0 && fIdx >= 0) {
-                    return await selectReportByIndex(fIdx, alsoAnalyze);
-                }
-            }
-
-            describeExplorerLocation();
+            var preview = _voiceReportsList.slice(0, 5).map(function (r, n) {
+                return (n + 1) + ": " + r.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+            }).join(", ");
+            speakReportMsg("I could not match that report name. Loaded reports are " + preview + ". Press Spacebar and say select followed by the report name or number.");
             return false;
-        }
-
-        function buildVirtualTreeFromFiles(filesList) {
-            var rootName = "Selected Folder";
-            var rootNode = { name: rootName, virtualChildren: [] };
-            var folderMap = {};
-
-            filesList.forEach(function (file) {
-                var rel = file.webkitRelativePath || file.name;
-                var parts = rel.split("/").filter(Boolean);
-                if (parts.length > 1) {
-                    rootName = parts[0];
-                    rootNode.name = rootName;
-                }
-                var currNode = rootNode;
-                for (var i = 1; i < parts.length - 1; i++) {
-                    var folderName = parts[i];
-                    var key = parts.slice(0, i + 1).join("/");
-                    if (!folderMap[key]) {
-                        var newFolder = { kind: "directory", name: folderName, virtualChildren: [] };
-                        folderMap[key] = newFolder;
-                        currNode.virtualChildren.push(newFolder);
-                    }
-                    currNode = folderMap[key];
-                }
-                if (isSupportedReportName(file.name)) {
-                    currNode.virtualChildren.push({
-                        kind: "file",
-                        name: file.name,
-                        file: file,
-                        handle: null,
-                        sizeKb: (file.size / 1024).toFixed(1)
-                    });
-                }
-            });
-            return rootNode;
         }
 
         function handleFolderFallbackSelect(input) {
             if (!input || !input.files || !input.files.length) return;
-            var allFiles = Array.prototype.slice.call(input.files);
-            var picked = allFiles.filter(function (f) { return isSupportedReportName(f.name); });
+            var picked = Array.prototype.slice.call(input.files).filter(function (f) { return isSupportedReportName(f.name); });
             picked.sort(function (a, b) { return a.name.localeCompare(b.name); });
-            _voiceReportsList = picked.slice(0, 150).map(function (f) { return { name: f.name, file: f, handle: null }; });
-
-            _virtualRootNode = buildVirtualTreeFromFiles(allFiles);
-            _dirStack = [_virtualRootNode];
-            openExplorerFolderNode(_virtualRootNode, false);
+            _voiceReportsList = picked.slice(0, 100).map(function (f) { return { name: f.name, file: f, handle: null }; });
+            renderVoiceReportLibrary();
+            if (!_voiceReportsList.length) {
+                speakReportMsg("No PDF, JPG, or PNG reports found in that folder.");
+                return;
+            }
+            if (_voiceReportsList.length === 1) {
+                selectReportByIndex(0, false);
+                return;
+            }
+            var firstFew = _voiceReportsList.slice(0, 4).map(function (r, i) {
+                return (i + 1) + ", " + r.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+            }).join(". ");
+            speakReportMsg("Found " + _voiceReportsList.length + " reports. " + firstFew + ". Press Spacebar and say select followed by the report name or number.");
         }
 
         function listVoiceReports() {
-            describeExplorerLocation();
-        }
-
-        async function reconnectSavedReportsFolder() {
-            if (!_savedDirHandle) {
-                return await openReportsFileExplorer(true, true);
+            if (!_voiceReportsList.length) {
+                window._a11yPendingExplorerAction = _savedDirHandle ? "reconnect" : "folder";
+                speakReportMsg("No reports loaded yet. Press Spacebar once to open File Explorer.");
+                return;
             }
-            try {
-                var permCheck = await _savedDirHandle.queryPermission({ mode: "read" });
-                var granted = permCheck === "granted" ? "granted" : await _savedDirHandle.requestPermission({ mode: "read" });
-                if (granted === "granted") {
-                    _dirStack = [{ name: _savedDirHandle.name, handle: _savedDirHandle }];
-                    _voiceReportsList = await readReportsFromDirectoryHandle(_savedDirHandle);
-                    var rBtn = document.getElementById("reconnectExplorerBtn");
-                    if (rBtn) rBtn.style.display = "none";
-                    return await openExplorerFolderNode(_dirStack[0], false);
-                }
-            } catch (e) { }
-            speakReportMsg("Could not reconnect that folder. Opening Windows File Explorer instead.");
-            return await openReportsFileExplorer(true, true);
+            var firstFew = _voiceReportsList.slice(0, 5).map(function (r, i) {
+                return (i + 1) + ", " + r.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+            }).join(". ");
+            speakReportMsg("You have " + _voiceReportsList.length + " reports: " + firstFew + ". Press Spacebar and say select followed by the report name or number.");
         }
 
         async function openReportsFileExplorer(preferFolder, fromUserGesture) {
+            // Reconnect saved folder handle if requested
             if (window._a11yPendingExplorerAction === "reconnect" && _savedDirHandle) {
                 window._a11yPendingExplorerAction = null;
-                return await reconnectSavedReportsFolder();
+            }
+            if (_savedDirHandle && preferFolder && fromUserGesture) {
+                try {
+                    var permCheck = await _savedDirHandle.queryPermission({ mode: "read" });
+                    if (permCheck === "prompt") {
+                        var granted = await _savedDirHandle.requestPermission({ mode: "read" });
+                        if (granted === "granted") {
+                            _voiceReportsList = await readReportsFromDirectoryHandle(_savedDirHandle);
+                            renderVoiceReportLibrary();
+                            listVoiceReports();
+                            return true;
+                        }
+                    }
+                } catch (e) { }
             }
 
             if (!fromUserGesture && navigator.userActivation && !navigator.userActivation.isActive) {
                 window._a11yPendingExplorerAction = preferFolder ? "folder" : "files";
-                speakReportMsg("Press Spacebar once right now to open Windows File Explorer.");
+                speakReportMsg("Press Spacebar once right now to open File Explorer.");
                 return false;
             }
 
             try {
                 if (preferFolder && typeof window.showDirectoryPicker === "function") {
-                    await speakReportMsgAndLeadIn("Opening Windows Folder Picker now, usually starting in Documents or Downloads. Press Windows Control Enter if you want Windows Narrator to read Windows folders, or choose Select Folder to browse everything inside MEDICHAIN by voice.", 1000);
                     var dirHandle = await window.showDirectoryPicker({ mode: "read" });
                     _savedDirHandle = dirHandle;
                     await saveDirectoryHandle(dirHandle);
-                    _dirStack = [{ name: dirHandle.name, handle: dirHandle }];
                     _voiceReportsList = await readReportsFromDirectoryHandle(dirHandle);
-                    var rBtn = document.getElementById("reconnectExplorerBtn");
-                    if (rBtn) rBtn.style.display = "none";
-                    return await openExplorerFolderNode(_dirStack[0], false);
+                    renderVoiceReportLibrary();
+                    if (!_voiceReportsList.length) {
+                        speakReportMsg("No PDF, JPG, or PNG reports found in that folder.");
+                    } else if (_voiceReportsList.length === 1) {
+                        await selectReportByIndex(0, false);
+                    } else {
+                        listVoiceReports();
+                    }
+                    return true;
                 }
 
                 if (!preferFolder && typeof window.showOpenFilePicker === "function") {
-                    await speakReportMsgAndLeadIn("Opening Windows File Explorer now. Press Windows Control Enter if you need Windows Narrator to read Windows files, or use Up and Down arrows and press Enter on your report.", 1000);
                     var handles = await window.showOpenFilePicker({
                         multiple: true,
                         types: [{
@@ -782,44 +470,35 @@
                     });
                     if (!handles || !handles.length) return false;
                     var loaded = [];
-                    var explorerItems = [];
                     for (var i = 0; i < handles.length; i++) {
-                        var fileObj = await handles[i].getFile();
-                        loaded.push({ name: handles[i].name, handle: handles[i], file: fileObj });
-                        explorerItems.push({ kind: "file", name: handles[i].name, handle: handles[i], file: fileObj, sizeKb: (fileObj.size / 1024).toFixed(1) });
+                        loaded.push({ name: handles[i].name, handle: handles[i], file: null });
                     }
-                    _dirStack = [{ name: "Picked Files", handle: null }];
                     _voiceReportsList = loaded;
-                    _currentExplorerItems = explorerItems;
-                    _focusedExplorerIdx = 0;
-                    renderVoiceReportLibrary(_activeSelectedFileName, 0);
+                    renderVoiceReportLibrary();
                     if (loaded.length === 1) {
-                        await activateExplorerItem(0, false);
+                        await selectReportByIndex(0, false);
                     } else {
-                        describeExplorerLocation();
+                        listVoiceReports();
                     }
                     return true;
                 }
 
-                await speakReportMsgAndLeadIn(preferFolder
-                    ? "Opening folder dialog now. Press Windows Control Enter if you need Windows Narrator."
-                    : "Opening file dialog now. Press Windows Control Enter if you need Windows Narrator.", 900);
+                // Fallback for browsers without File System Access API
                 var fallbackEl = preferFolder
                     ? document.getElementById("reportFolderFallback")
                     : document.getElementById("reportFile");
                 if (fallbackEl) {
-                    _bypassNativeFileClick = true;
                     fallbackEl.click();
                     return true;
                 }
             } catch (err) {
                 if (err && err.name === "AbortError") {
-                    speakReportMsg("Windows File Explorer closed.");
+                    speakReportMsg("File Explorer closed.");
                     return false;
                 }
                 if (err && err.name === "SecurityError") {
                     window._a11yPendingExplorerAction = preferFolder ? "folder" : "files";
-                    speakReportMsg("Press Spacebar once right now to open Windows File Explorer.");
+                    speakReportMsg("Press Spacebar once right now to open File Explorer.");
                     return false;
                 }
             }
@@ -833,37 +512,16 @@
                 try {
                     var perm = await handle.queryPermission({ mode: "read" });
                     if (perm === "granted") {
-                        _dirStack = [{ name: handle.name, handle: handle }];
                         _voiceReportsList = await readReportsFromDirectoryHandle(handle);
-                        _currentExplorerItems = await readImmediateDirectoryEntries(_dirStack[0]);
-                        _focusedExplorerIdx = 0;
-                        renderVoiceReportLibrary(_activeSelectedFileName, 0);
-                    } else {
-                        var rBtn = document.getElementById("reconnectExplorerBtn");
-                        if (rBtn) {
-                            rBtn.style.display = "inline-block";
-                            rBtn.textContent = "🔄 Reconnect \"" + handle.name + "\" (R)";
-                        }
-                        setTimeout(function () {
-                            speakReportMsg("Saved reports folder " + handle.name + " is ready. Press R to reconnect it without opening Windows File Explorer, or press F for a new folder.");
-                        }, 2400);
+                        renderVoiceReportLibrary();
                     }
                 } catch (e) { }
             }
         });
 
         window.openReportsFileExplorer = openReportsFileExplorer;
-        window.reconnectSavedReportsFolder = reconnectSavedReportsFolder;
-        window.openAccessibleChooseFileGuide = openAccessibleChooseFileGuide;
-        window.handleChooseFileClick = handleChooseFileClick;
-        window.announceChooseFileFocus = announceChooseFileFocus;
         window.selectReportByVoice = selectReportByVoice;
         window.selectReportByIndex = selectReportByIndex;
-        window.activateExplorerItem = activateExplorerItem;
-        window.activateFocusedExplorerItem = activateFocusedExplorerItem;
-        window.moveExplorerFocus = moveExplorerFocus;
-        window.goBackExplorerFolder = goBackExplorerFolder;
-        window.describeExplorerLocation = describeExplorerLocation;
         window.handleFolderFallbackSelect = handleFolderFallbackSelect;
         window.listVoiceReports = listVoiceReports;
 
@@ -921,7 +579,6 @@
                 if (fileMessage) {
                     fileMessage.innerHTML = "<span style='color: #b91c1c; font-weight: bold;'>⚠️ Please click 'Choose File' and select a medical report first!</span>";
                 }
-                speakReportMsg("No medical report selected yet. Press F to browse a folder, O to pick a file, or press Spacebar and say Open File Explorer.");
                 return;
             }
 
@@ -968,7 +625,6 @@
                 if (fileMessage) {
                     fileMessage.innerHTML = "<span style='color: #b91c1c; font-weight: bold;'>🚫 Rejected: I am only scanning reports related to health.</span>";
                 }
-                speakReportMsg("Rejected. I am only scanning reports related to health. This file is not recognized as a medical report.");
                 analysisResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 return;
             }
@@ -1078,7 +734,6 @@
             </div>
         `;
                 analysisResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                speakReportMsg("Rejected. I am only scanning reports related to health. The uploaded document is not recognized as a medical report.");
                 return;
             }
 
@@ -1152,14 +807,6 @@
     `;
 
             analysisResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
-            var speechSummary = [
-                (responseData.summary_title || "Preliminary Clinical Summary") + ".",
-                (responseData.key_observations || []).map(function (o) { return o.replace(/[*_#`]/g, ""); }).join(". "),
-                (responseData.suggested_questions_for_doctor || []).length
-                    ? ("Suggested questions for your doctor: " + responseData.suggested_questions_for_doctor.join(". "))
-                    : ""
-            ].filter(Boolean).join(" ");
-            speakReportMsg(speechSummary);
         }
 
         window.analyzeReport = analyzeReport;
