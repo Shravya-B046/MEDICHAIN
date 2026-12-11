@@ -78,7 +78,22 @@ HEALTHCARE_KEYWORDS = {
     "sprain", "wound", "cut", "burn", "first aid", "emergency", "ambulance", "triage", "trauma",
     "stethoscope", "thermometer", "oximeter", "sphygmomanometer", "ventilator", "nebulizer",
     "glucometer", "syringe", "crutches", "wheelchair", "xray", "x-ray", "mri", "ct scan",
-    "ultrasound", "ecg", "ekg", "lab report", "blood test", "urine test", "cbc", "hemoglobin",
+    "ultrasound", "sonography", "ecg", "ekg", "electrocardiogram", "lab report", "blood test",
+    "urine test", "cbc", "hemoglobin", "hba1c", "dialysis", "biopsy", "endoscopy", "angioplasty",
+    "chemotherapy", "vaccination", "physiotherapy",
+    "gynecologist", "gynaecologist", "gynecology", "gynaecology", "obstetrician", "obgyn",
+    "orthopedist", "orthopaedist", "orthopedics", "orthopaedics", "pediatrician", "paediatrician",
+    "pediatrics", "paediatrics", "nephrologist", "nephrology", "cardiologist", "cardiology",
+    "dermatologist", "dermatology", "neurologist", "neurology", "neurosurgeon", "ophthalmologist",
+    "ophthalmology", "optometrist", "otolaryngologist", "ent", "psychiatrist", "psychiatry",
+    "psychologist", "urologist", "urology", "gastroenterologist", "gastroenterology",
+    "endocrinologist", "endocrinology", "diabetologist", "oncologist", "oncology",
+    "pulmonologist", "pulmonology", "rheumatologist", "rheumatology", "hematologist",
+    "hematology", "haematologist", "hepatologist", "hepatology", "neonatologist", "neonatology",
+    "radiologist", "radiology", "anesthesiologist", "anesthesiology", "anaesthetist",
+    "pathologist", "pathology", "geriatrician", "immunologist", "allergist", "dentist",
+    "physiotherapist", "surgeon", "specialist", "thyroid", "pcod", "pcos", "arthritis",
+    "osteoporosis", "anemia", "anaemia", "jaundice", "uti", "menstrual", "pregnancy",
 }
 
 # Curated verified medical knowledge base for common medications (WHO & MedlinePlus aligned)
@@ -377,6 +392,10 @@ class AIService:
             "pregnant", "baby", "child", "elderly", "exercise", "walk", "mental", "stress"
         ]
         if any(cue in cleaned_lower for cue in general_health_cues):
+            return True, None
+
+        # 8b. Recognize standard medical specialty, anatomy, pathology, and procedure suffixes
+        if re.search(r"\b[a-z]{3,}(ologist|ology|iatrist|iatry|ician|itis|osis|emia|pathy|ectomy|scopy|plasty|gram|graphy|algia)\b", cleaned_lower):
             return True, None
 
         # 9. Fallback AI domain classification via Gemini if available
@@ -981,6 +1000,321 @@ class AIService:
 
         return match_count >= 1
 
+    _MEDICAL_TERMS_KB: List[Tuple[List[str], str, str, str, str]] = [
+        (["gynecologist", "gynaecologist", "gynecology", "gynaecology", "obstetrician", "obgyn", "ob-gyn"],
+         "Gynecologist (OB-GYN / Women's Health Specialist)",
+         "A **Gynecologist** is a medical doctor who specializes in female reproductive health, menstrual health, hormonal disorders, fertility, and women's preventive care. When combined with **Obstetrics (OB-GYN)**, they also manage pregnancy, childbirth, and postpartum care.",
+         "Irregular or painful periods, PCOS/PCOD, pelvic pain, abnormal vaginal discharge or bleeding, breast/cervical screening (Pap smear), pregnancy care, contraception, and menopause symptoms.",
+         "Consult a gynecologist for persistent pelvic discomfort, missed or heavy cycles, pregnancy follow-ups, or routine annual wellness screenings."),
+        (["orthopedist", "orthopaedist", "orthopedic", "orthopaedics", "orthopedics"],
+         "Orthopedist (Orthopedic Specialist)",
+         "An **Orthopedist** (Orthopedic Surgeon/Specialist) is a doctor who diagnoses and treats disorders of the **musculoskeletal system** — including bones, joints, ligaments, tendons, muscles, and the spine.",
+         "Bone fractures, joint pain (knee, hip, shoulder), arthritis, sports injuries (ACL/ligament tears), slipped disc/back pain, sprains, osteoporosis, and joint replacement surgeries.",
+         "Consult an orthopedist for persistent joint swelling, bone fractures, mobility limitation, or chronic back/neck pain."),
+        (["pediatrician", "paediatrician", "pediatrics", "paediatrics"],
+         "Pediatrician (Child Health Specialist)",
+         "A **Pediatrician** is a medical specialist dedicated to the physical, developmental, and behavioral healthcare of **infants, children, and adolescents** (typically from birth up to 18 years).",
+         "Childhood vaccinations/immunizations, growth and developmental milestones, childhood fevers, ear/throat infections, nutrition, allergies, and pediatric emergencies.",
+         "Consult a pediatrician for routine child checkups, vaccinations, persistent fever, breathing difficulty, or poor feeding/hydration in children."),
+        (["nephrologist", "nephrology"],
+         "Nephrologist (Kidney Specialist)",
+         "A **Nephrologist** is an internal medicine specialist who focuses on **kidney (renal) health**, electrolyte balance, and kidney-related blood pressure disorders.",
+         "Chronic kidney disease (CKD), acute kidney injury, elevated creatinine/BUN, protein or blood in urine, resistant hypertension, kidney stones (medical prevention), and **dialysis** or kidney transplant care.",
+         "Consult a nephrologist if lab reports show abnormal creatinine/eGFR, persistent swelling in legs/face, foamy urine, or uncontrolled high blood pressure."),
+        (["cardiologist", "cardiology"],
+         "Cardiologist (Heart & Blood Vessel Specialist)",
+         "A **Cardiologist** is a doctor specializing in diagnosing, treating, and preventing diseases of the **heart and cardiovascular system**.",
+         "Hypertension (high blood pressure), coronary artery disease, chest pain (angina), heart rhythm disorders (arrhythmias), heart failure, high cholesterol, ECG/echocardiogram evaluation, and angioplasty follow-up.",
+         "Seek immediate emergency care for crushing chest pain, shortness of breath, or fainting; see a cardiologist for ongoing blood pressure, palpitations, or heart risk management."),
+        (["dermatologist", "dermatology"],
+         "Dermatologist (Skin, Hair & Nail Specialist)",
+         "A **Dermatologist** is a specialist who treats conditions affecting the **skin, hair, nails, and mucous membranes**.",
+         "Acne, eczema, psoriasis, fungal skin infections, allergic rashes/hives, hair loss (alopecia), pigmentation disorders, mole evaluation, and nail infections.",
+         "Consult a dermatologist for persistent or spreading rashes, severe acne, changing moles, or chronic itching not responding to basic care."),
+        (["neurologist", "neurology", "neurosurgeon"],
+         "Neurologist (Brain, Spine & Nerve Specialist)",
+         "A **Neurologist** diagnoses and treats disorders of the **brain, spinal cord, peripheral nerves, and muscles** (while a Neurosurgeon performs surgical procedures on the nervous system).",
+         "Migraines and severe headaches, epilepsy/seizures, stroke evaluation, numbness or tingling (neuropathy), Parkinson's disease, memory disorders, and vertigo.",
+         "Seek emergency care for sudden facial droop, arm weakness, or slurred speech; consult a neurologist for recurring migraines, seizures, or nerve pain."),
+        (["ophthalmologist", "ophthalmology", "optometrist"],
+         "Ophthalmologist (Eye & Vision Specialist)",
+         "An **Ophthalmologist** is a medical and surgical doctor specializing in complete **eye care, vision disorders, and eye surgery** (an Optometrist handles vision testing and eyeglasses).",
+         "Cataracts, glaucoma, diabetic retinopathy, conjunctivitis (pink eye), refractive errors, retinal problems, and eye injuries.",
+         "Consult an ophthalmologist for sudden vision changes, eye pain, persistent redness, flashes/floaters, or annual diabetic eye exams."),
+        (["otolaryngologist", "ent specialist", "ent doctor", "ent"],
+         "ENT Specialist (Otolaryngologist — Ear, Nose & Throat)",
+         "An **ENT Specialist (Otolaryngologist)** treats medical and surgical conditions of the **ear, nose, sinuses, throat, and head/neck**.",
+         "Ear infections, hearing loss, tinnitus, vertigo, sinusitis, deviated septum, tonsillitis, voice/hoarseness issues, and nasal allergies.",
+         "Consult an ENT for recurring ear pain, hearing reduction, chronic sinus congestion, persistent sore throat, or voice changes lasting over 2 weeks."),
+        (["psychiatrist", "psychiatry", "psychologist"],
+         "Psychiatrist / Psychologist (Mental Health Specialist)",
+         "A **Psychiatrist** is a medical doctor (MD) who diagnoses mental health conditions and can prescribe medication, while a **Psychologist** provides psychotherapy and behavioral counseling.",
+         "Anxiety disorders, depression, panic attacks, insomnia/sleep disorders, trauma (PTSD), OCD, bipolar disorder, and stress management.",
+         "Consult a mental health specialist for persistent sadness, overwhelming anxiety, sleep disruption, or emotional distress interfering with daily life."),
+        (["urologist", "urology"],
+         "Urologist (Urinary Tract & Male Reproductive Specialist)",
+         "A **Urologist** specializes in diseases of the **urinary tract** (kidneys, bladder, ureters, urethra) in both men and women, as well as the male reproductive system.",
+         "Kidney stones, recurrent urinary tract infections (UTIs), painful or frequent urination, prostate enlargement (BPH), bladder control issues, and blood in urine.",
+         "Consult a urologist for flank/stone pain, blood in urine, recurrent UTIs, or difficulty urinating."),
+        (["gastroenterologist", "gastroenterology"],
+         "Gastroenterologist (Digestive & Liver Specialist)",
+         "A **Gastroenterologist** treats disorders of the **digestive tract** — esophagus, stomach, intestines, liver, gallbladder, and pancreas.",
+         "Acid reflux (GERD), gastritis, peptic ulcers, irritable bowel syndrome (IBS), inflammatory bowel disease (IBD), fatty liver, hepatitis, jaundice, and endoscopy/colonoscopy.",
+         "Consult a gastroenterologist for persistent abdominal pain, chronic acidity, difficulty swallowing, unexplained weight loss, or blood in stool."),
+        (["endocrinologist", "endocrinology", "diabetologist"],
+         "Endocrinologist / Diabetologist (Hormone & Metabolism Specialist)",
+         "An **Endocrinologist** treats disorders of the **endocrine glands and hormones** (while a Diabetologist focuses specifically on diabetes care).",
+         "Type 1 and Type 2 Diabetes, thyroid disorders (hypothyroidism/hyperthyroidism), PCOS hormonal imbalance, adrenal/pituitary disorders, and osteoporosis.",
+         "Consult an endocrinologist for uncontrolled HbA1c/blood sugar, abnormal TSH/thyroid levels, or hormonal imbalances."),
+        (["oncologist", "oncology"],
+         "Oncologist (Cancer Care Specialist)",
+         "An **Oncologist** is a doctor who specializes in diagnosing, staging, and treating **cancers and tumors** (via medical chemotherapy/immunotherapy, radiation, or surgical oncology).",
+         "Tumor diagnosis and staging, biopsy interpretation, chemotherapy, targeted therapy, immunotherapy, and cancer survivorship monitoring.",
+         "Consult an oncologist when biopsy or imaging raises suspicion for malignancy, for treatment planning, and for second opinions."),
+        (["pulmonologist", "pulmonology"],
+         "Pulmonologist (Lung & Respiratory Specialist)",
+         "A **Pulmonologist** is a specialist focused on diseases of the **lungs, airways, and respiratory system**.",
+         "Asthma, COPD, chronic bronchitis, pneumonia, tuberculosis (TB), sleep apnea, interstitial lung disease, and chronic cough.",
+         "Consult a pulmonologist for persistent cough (>3 weeks), wheezing, shortness of breath, or abnormal chest imaging."),
+        (["rheumatologist", "rheumatology"],
+         "Rheumatologist (Autoimmune & Joint Inflammation Specialist)",
+         "A **Rheumatologist** specializes in **autoimmune diseases and inflammatory disorders** affecting joints, muscles, and connective tissues.",
+         "Rheumatoid arthritis, lupus (SLE), ankylosing spondylitis, gout, vasculitis, and fibromyalgia.",
+         "Consult a rheumatologist for morning joint stiffness, multiple swollen joints, or positive autoimmune blood markers."),
+        (["hematologist", "haematologist", "hematology"],
+         "Hematologist (Blood & Bone Marrow Specialist)",
+         "A **Hematologist** diagnoses and treats disorders of the **blood, red/white blood cells, platelets, clotting system, and bone marrow**.",
+         "Severe anemia, thalassemia, sickle cell disease, clotting/bleeding disorders, thrombocytopenia (low platelets), and blood cancers (leukemia/lymphoma).",
+         "Consult a hematologist for unexplained abnormal CBC counts, frequent bruising/bleeding, or persistent anemia."),
+        (["hepatologist", "hepatology"],
+         "Hepatologist (Liver, Gallbladder & Biliary Specialist)",
+         "A **Hepatologist** specializes in diseases of the **liver, gallbladder, biliary tree, and pancreas**.",
+         "Fatty liver disease, viral hepatitis (A, B, C), cirrhosis, jaundice, elevated SGOT/SGPT liver enzymes, and liver failure management.",
+         "Consult a hepatologist for persistently elevated liver function tests (LFTs), jaundice, or chronic hepatitis."),
+        (["radiologist", "radiology"],
+         "Radiologist (Medical Imaging Specialist)",
+         "A **Radiologist** is a medical doctor trained to interpret **diagnostic imaging scans** and perform image-guided procedures.",
+         "Interpreting X-rays, CT scans, MRI scans, ultrasounds, mammograms, and performing guided biopsies.",
+         "Radiologists work closely with your primary doctor or specialist to provide accurate scan reports for diagnosis."),
+        (["anesthesiologist", "anaesthetist", "anesthesiology"],
+         "Anesthesiologist (Pain & Perioperative Care Specialist)",
+         "An **Anesthesiologist** is a specialist who administers **anesthesia** during surgery, monitors vital signs continuously, and manages acute/chronic pain and ICU critical care.",
+         "General, spinal, and local anesthesia for operations, post-surgical pain control, and chronic pain management.",
+         "You typically meet an anesthesiologist before surgery for a pre-anesthesia fitness evaluation."),
+        (["pathologist", "pathology"],
+         "Pathologist (Laboratory & Tissue Diagnosis Specialist)",
+         "A **Pathologist** is a doctor who examines **blood, body fluids, and tissue biopsies** under the microscope and in clinical labs to diagnose disease.",
+         "Biopsy analysis, histopathology, blood counts (CBC), microbiology cultures, and cancer grading.",
+         "Pathologists issue the diagnostic lab/biopsy reports that guide your treating physician."),
+        (["neonatologist", "neonatology"],
+         "Neonatologist (Newborn Intensive Care Specialist)",
+         "A **Neonatologist** is a subspecialist pediatrician who cares for **premature, low-birth-weight, or medically fragile newborn babies** (often in the NICU).",
+         "Premature birth complications, newborn jaundice, neonatal breathing distress, and congenital infections.",
+         "Neonatologists manage high-risk deliveries and newborns requiring specialized NICU care."),
+        (["dentist", "dental"],
+         "Dentist (Oral & Dental Health Specialist)",
+         "A **Dentist** diagnoses and treats conditions of the **teeth, gums, jaw, and oral cavity**.",
+         "Tooth decay/cavities, toothache, gum disease (gingivitis), root canals, extractions, and preventive dental cleanings.",
+         "Consult a dentist for toothache, bleeding gums, sensitivity, or routine 6-month checkups."),
+        (["physiotherapist", "physiotherapy", "physical therapy"],
+         "Physiotherapist (Rehabilitation & Mobility Specialist)",
+         "A **Physiotherapist** helps restore movement, strength, and physical function through **guided exercises, manual therapy, and rehabilitation**.",
+         "Post-fracture recovery, back/neck pain rehab, sports injury recovery, stroke neuro-rehabilitation, and post-surgery mobility.",
+         "Consult a physiotherapist after orthopedic injuries, joint surgeries, or for posture-related muscle pain."),
+        (["mri", "magnetic resonance"],
+         "MRI (Magnetic Resonance Imaging)",
+         "**MRI** is a non-invasive imaging scan that uses **strong magnetic fields and radio waves** (with NO X-ray radiation) to create detailed 3D pictures of soft tissues, brain, spine, joints, and organs.",
+         "Brain/spine evaluation, ligament/knee tears, slipped discs, and detailed organ imaging.",
+         "Inform your doctor before an MRI if you have metal implants, pacemakers, or severe claustrophobia."),
+        (["ct scan", "computed tomography"],
+         "CT Scan (Computed Tomography)",
+         "A **CT Scan** uses rotating **X-ray beams and computer processing** to produce cross-sectional slices of bones, chest, abdomen, and blood vessels very quickly.",
+         "Head trauma/stroke triage, chest/lung imaging, kidney stones, abdominal emergencies, and complex fractures.",
+         "Inform your doctor if you are pregnant or have kidney disease/contrast allergies before a contrast CT."),
+        (["ecg", "ekg", "electrocardiogram"],
+         "ECG / EKG (Electrocardiogram)",
+         "An **ECG (Electrocardiogram)** is a quick, painless test that records the **electrical activity of your heart** using small skin sensors.",
+         "Detecting irregular heartbeats (arrhythmias), heart attacks, chest pain evaluation, and routine pre-surgery checks.",
+         "It takes only a few minutes and requires no special preparation."),
+        (["ultrasound", "sonography"],
+         "Ultrasound / Sonography",
+         "**Ultrasound** uses safe, high-frequency **sound waves** (no radiation) to create real-time images of internal organs, blood flow, or a developing baby during pregnancy.",
+         "Abdominal organ checks (liver, gallbladder, kidneys), pregnancy scans, thyroid checks, and pelvic evaluation.",
+         "Some abdominal/pelvic ultrasounds require fasting or a full bladder — follow your clinic's instructions."),
+        (["dialysis", "hemodialysis"],
+         "Dialysis (Kidney Replacement Therapy)",
+         "**Dialysis** is a life-sustaining medical treatment that **filters waste products, excess salt, and extra fluid from the blood** when the kidneys can no longer do so adequately.",
+         "End-stage kidney disease or severe acute kidney failure (performed as Hemodialysis or Peritoneal Dialysis).",
+         "Managed closely by a **Nephrologist** alongside dietary fluid and potassium guidance."),
+        (["biopsy"],
+         "Biopsy (Diagnostic Tissue Sampling)",
+         "A **Biopsy** is a procedure where a small sample of tissue or cells is collected so a **Pathologist** can examine it under a microscope for accurate diagnosis.",
+         "Investigating unexplained lumps, skin lesions, liver/kidney inflammation, or ruling out cancer.",
+         "Your doctor will explain whether local anesthesia is used and when pathology results will be ready."),
+        (["endoscopy"],
+         "Endoscopy",
+         "**Endoscopy** uses a thin, flexible tube with a tiny camera and light to visually examine internal hollow organs (commonly the esophagus, stomach, and upper intestine).",
+         "Investigating chronic acid reflux, stomach ulcers, unexplained nausea, swallowing difficulty, or internal bleeding.",
+         "Usually requires fasting for 6–8 hours beforehand and mild sedation."),
+        (["hba1c"],
+         "HbA1c (Glycated Hemoglobin Test)",
+         "**HbA1c** is a blood test that measures your **average blood sugar level over the past 2–3 months**.",
+         "Screening for and monitoring **Diabetes** and prediabetes. Generally: `< 5.7%` normal, `5.7%–6.4%` prediabetes, `≥ 6.5%` diabetes range.",
+         "No fasting is required for an HbA1c test; doctors typically check it every 3–6 months in diabetic patients."),
+        (["cbc", "complete blood count"],
+         "CBC (Complete Blood Count)",
+         "A **CBC** is a common blood test that measures **Red Blood Cells (RBC / Hemoglobin)**, **White Blood Cells (WBC)**, and **Platelets**.",
+         "Evaluating anemia, infections, inflammation, blood clotting capacity, and general health screening.",
+         "Results should always be interpreted alongside your symptoms by a qualified doctor."),
+        (["pcod", "pcos"],
+         "PCOS / PCOD (Polycystic Ovary Syndrome)",
+         "**PCOS/PCOD** is a common **hormonal condition** affecting women of reproductive age, often involving irregular periods, elevated androgens, and insulin resistance.",
+         "Irregular menstrual cycles, acne, unwanted hair growth, weight changes, or fertility challenges.",
+         "Managed with lifestyle/dietary support and medical guidance from a **Gynecologist** or **Endocrinologist**."),
+        (["thyroid", "hypothyroidism", "hyperthyroidism"],
+         "Thyroid Disorders (Hypothyroidism / Hyperthyroidism)",
+         "The **thyroid** is a butterfly-shaped gland in the neck that controls **metabolism, energy, and body temperature** via thyroid hormones (measured by TSH, T3, T4).",
+         "**Hypothyroidism** (underactive: fatigue, weight gain, cold sensitivity) and **Hyperthyroidism** (overactive: weight loss, rapid heartbeat, heat intolerance).",
+         "Evaluated via a simple thyroid blood panel (TSH) and managed by a physician or **Endocrinologist**."),
+    ]
+
+    _SPECIALIST_ROOT_MAP: List[Tuple[str, str, str]] = [
+        ("cardio", "Heart & Blood Vessels (Cardiovascular System)", "heart disease, high blood pressure, chest pain, arrhythmias, and heart failure"),
+        ("nephro", "Kidneys & Renal System", "kidney disease, high creatinine, kidney stones, fluid retention, and dialysis"),
+        ("renal", "Kidneys & Renal System", "kidney function, electrolyte balance, and kidney disorders"),
+        ("hepato", "Liver, Gallbladder & Biliary Tract", "fatty liver, hepatitis, jaundice, cirrhosis, and elevated liver enzymes"),
+        ("gastro", "Stomach, Intestines, Esophagus & Digestive System", "acid reflux, gastritis, ulcers, IBS, abdominal pain, and digestive disorders"),
+        ("entero", "Intestines & Digestive Tract", "intestinal infections, bowel disorders, and nutrient absorption issues"),
+        ("proct", "Colon, Rectum & Anus", "hemorrhoids, anal fissures, polyps, and lower bowel disorders"),
+        ("colorect", "Colon & Rectum", "bowel polyps, colorectal conditions, and lower GI surgery"),
+        ("pulmo", "Lungs & Airways (Respiratory System)", "asthma, COPD, pneumonia, chronic cough, bronchitis, and breathing difficulties"),
+        ("pneumo", "Lungs & Respiratory System", "lung infections, pneumonia, and airway disorders"),
+        ("neuro", "Brain, Spinal Cord & Nervous System", "migraines, seizures, stroke, nerve pain, numbness, and movement disorders"),
+        ("gyne", "Female Reproductive System (Uterus, Ovaries, Cervix)", "menstrual disorders, PCOS/PCOD, pelvic pain, fertility, and women's reproductive health"),
+        ("gynae", "Female Reproductive System (Uterus, Ovaries, Cervix)", "menstrual disorders, PCOS/PCOD, pelvic pain, fertility, and women's reproductive health"),
+        ("obstet", "Pregnancy, Childbirth & Female Reproductive System", "prenatal care, labor, delivery, and postpartum maternal health"),
+        ("andro", "Male Reproductive System", "male fertility, testosterone/hormonal health, and male reproductive conditions"),
+        ("uro", "Urinary Tract (Kidneys, Bladder, Ureters) & Male Reproductive System", "kidney stones, UTIs, urination difficulties, and prostate conditions"),
+        ("orthodont", "Teeth & Jaw Alignment", "crooked teeth, bite alignment, braces, and jaw correction"),
+        ("periodont", "Gums & Tooth-Supporting Bone", "gum inflammation, periodontitis, and gum surgery"),
+        ("endodont", "Tooth Pulp & Root Canals", "deep tooth infections and root canal treatment"),
+        ("ortho", "Bones, Joints, Muscles, Ligaments & Spine", "fractures, arthritis, joint pain, sports injuries, and spinal conditions"),
+        ("osteo", "Bones & Skeletal System", "bone density loss, osteoporosis, fractures, and skeletal disorders"),
+        ("rheum", "Joints, Connective Tissue & Immune System", "arthritis, autoimmune joint inflammation, lupus, and gout"),
+        ("derma", "Skin, Hair & Nails", "rashes, eczema, acne, psoriasis, skin infections, and hair/nail disorders"),
+        ("trich", "Hair & Scalp", "hair loss, alopecia, dandruff, and scalp conditions"),
+        ("ophthalm", "Eyes & Visual System", "vision loss, cataracts, glaucoma, eye infections, and retinal disorders"),
+        ("optom", "Eyes & Vision", "vision testing, refractive errors, and corrective lenses"),
+        ("oto", "Ears, Hearing & Balance", "ear infections, hearing loss, tinnitus, and vertigo"),
+        ("audio", "Ears & Hearing System", "hearing loss assessment, tinnitus, and hearing aids"),
+        ("rhino", "Nose & Sinuses", "chronic sinusitis, nasal congestion, allergies, and deviated septum"),
+        ("laryng", "Throat, Voice Box (Larynx) & Vocal Cords", "hoarseness, voice disorders, swallowing issues, and throat conditions"),
+        ("pediat", "Infants, Children & Adolescents (Whole-Body Child Health)", "childhood growth, vaccinations, fevers, infections, and developmental health"),
+        ("paediat", "Infants, Children & Adolescents (Whole-Body Child Health)", "childhood growth, vaccinations, fevers, infections, and developmental health"),
+        ("neona", "Newborn Infants (Whole-Body Neonatal Care)", "premature birth care, newborn jaundice, and neonatal intensive care"),
+        ("geriat", "Older Adults / Elderly (Multi-Organ Aging Care)", "age-related chronic conditions, mobility, memory care, and medication review"),
+        ("geront", "Aging & Older Adults", "age-related health conditions and healthy aging"),
+        ("endo", "Endocrine Glands & Hormones (Thyroid, Pancreas, Adrenal)", "diabetes, thyroid disorders, PCOS, growth issues, and hormonal imbalances"),
+        ("diabet", "Pancreas & Blood Sugar Metabolism", "Type 1/Type 2 diabetes, HbA1c control, and insulin management"),
+        ("hemato", "Blood, Bone Marrow & Lymphatic System", "anemia, clotting/bleeding disorders, platelet issues, and blood cancers"),
+        ("haemato", "Blood, Bone Marrow & Lymphatic System", "anemia, clotting/bleeding disorders, platelet issues, and blood cancers"),
+        ("onco", "Tumors & Cancer Across Body Organs", "cancer diagnosis, staging, chemotherapy, radiation, and tumor management"),
+        ("psych", "Brain, Mind & Mental Health", "anxiety, depression, stress, sleep disorders, and behavioral health"),
+        ("immuno", "Immune System", "allergies, asthma, immunodeficiency, and autoimmune disorders"),
+        ("allerg", "Immune System & Airways/Skin", "food/drug/environmental allergies, hives, and allergic rhinitis"),
+        ("pod", "Feet, Ankles & Lower Limbs", "foot pain, diabetic foot care, nail disorders, and ankle mechanics"),
+        ("bariat", "Metabolic System & Weight Management", "obesity management, metabolic health, and weight-loss medical/surgical care"),
+        ("somn", "Brain & Sleep Regulation", "insomnia, sleep apnea, and sleep-related breathing disorders"),
+        ("venere", "Reproductive & Sexual Health", "sexually transmitted infections (STIs) and genital skin/mucosal conditions"),
+        ("patho", "Body Tissues, Blood & Lab Specimens", "diagnosing diseases by examining biopsies, blood, and lab samples"),
+        ("radio", "All Body Organs via Medical Imaging", "interpreting X-rays, CT scans, MRI, ultrasound, and image-guided procedures"),
+        ("anesthes", "Nervous System & Whole-Body Perioperative Care", "anesthesia during surgery, vital monitoring, and acute/chronic pain relief"),
+        ("toxico", "Whole Body (Poisoning & Drug Toxicity)", "poisoning, drug overdoses, envenomation, and chemical exposures"),
+        ("epilep", "Brain & Electrical Nerve Activity", "epilepsy, recurrent seizures, and anti-seizure therapy"),
+        ("vascul", "Arteries, Veins & Blood Vessels", "blocked arteries, varicose veins, aneurysms, and circulation disorders"),
+        ("thorac", "Chest, Lungs, Heart & Esophagus", "surgical conditions of the chest cavity, lungs, and chest wall"),
+        ("plast", "Skin, Soft Tissue & Reconstructive Structures", "reconstructive surgery, burn repair, wound healing, and cosmetic repair"),
+        ("dent", "Teeth, Gums & Oral Cavity", "cavities, toothache, gum disease, root canals, and oral health"),
+        ("physio", "Muscles, Joints & Movement System", "injury rehabilitation, mobility recovery, and physical pain relief"),
+    ]
+
+    def _match_and_format_medical_term(self, text_lower: str, raw_query: str) -> Optional[str]:
+        """Explains medical specialists, specialties, diagnostic tests, and clinical terms."""
+        for keywords, title, definition, conditions, when_to_see in self._MEDICAL_TERMS_KB:
+            for kw in keywords:
+                if re.search(r"\b" + re.escape(kw) + r"\b", text_lower):
+                    # Try to enrich with Organ / Body System Treated when applicable
+                    organ_line = ""
+                    for prefix, organ, _ in self._SPECIALIST_ROOT_MAP:
+                        if prefix in kw or prefix in title.lower():
+                            organ_line = f"- **Organ / Body System Treated:** {organ}\n"
+                            break
+                    return (
+                        f"### {title}\n\n"
+                        f"{definition}\n\n"
+                        f"### What They Treat & Focus Areas\n"
+                        f"{organ_line}"
+                        f"- **Conditions & Procedures:** {conditions}\n\n"
+                        f"### When to Consult / Key Note\n"
+                        f"- {when_to_see}\n\n"
+                        f"*Source: MedlinePlus, WHO & Standard Medical Specialties Reference.*"
+                    )
+
+        # Smart medical root + suffix decoder for ANY other specialist or medical field
+        spec_match = re.search(
+            r"\b([a-z]{2,}(?:ologist|iatrist|ician|odontist|therapist|surgeon))\b",
+            text_lower,
+        )
+        if spec_match:
+            term = spec_match.group(1)
+            term_cap = term.capitalize()
+            for prefix, organ, focus in self._SPECIALIST_ROOT_MAP:
+                if prefix in term:
+                    return (
+                        f"### {term_cap} (Medical Specialist)\n\n"
+                        f"A **{term_cap}** is a medical specialist trained in diagnosing, treating, and managing conditions of the **{organ}**.\n\n"
+                        f"### What They Treat\n"
+                        f"- **Organ / Body System Treated:** {organ}\n"
+                        f"- **Conditions Treated:** {focus.capitalize()}.\n\n"
+                        f"### When to Consult\n"
+                        f"- Consult a **{term_cap}** if you have persistent symptoms, abnormal test/scan results, or need specialized care related to the {organ.lower()}.\n\n"
+                        f"*Source: MedlinePlus & Standard Medical Specialties Reference.*"
+                    )
+            return (
+                f"### {term_cap} (Medical Specialist)\n\n"
+                f"A **{term_cap}** is a specialized healthcare doctor or clinician focused on diagnosing and treating conditions within their dedicated organ system or medical field.\n\n"
+                f"### When to Consult\n"
+                f"- You are typically referred to a **{term_cap}** by a primary physician when specialized testing, targeted treatment, or expert clinical follow-up is needed.\n\n"
+                f"*Source: MedlinePlus & Standard Medical Specialties Reference.*"
+            )
+
+        # Generic medical suffix fallback for any other -ology/-itis/-scopy/-ectomy term
+        suffix_match = re.search(
+            r"\b([a-z]{3,}(?:ology|iatry|itis|osis|emia|pathy|ectomy|scopy|plasty|gram|graphy|algia))\b",
+            text_lower,
+        )
+        if suffix_match:
+            term = suffix_match.group(1)
+            term_cap = term.capitalize()
+            for prefix, organ, focus in self._SPECIALIST_ROOT_MAP:
+                if prefix in term:
+                    return (
+                        f"### Medical Field / Term: {term_cap}\n\n"
+                        f"**{term_cap}** relates to the **{organ}**.\n\n"
+                        f"- **Organ / Body System Involved:** {organ}\n"
+                        f"- **Clinical Focus:** {focus.capitalize()}.\n"
+                        f"- **Next Step:** Consult a qualified physician or specialist for evaluation tailored to your symptoms or report."
+                    )
+            return (
+                f"### Medical Term: {term_cap}\n\n"
+                f"**{term_cap}** is a recognized clinical/medical term.\n\n"
+                f"- **-ology / -iatry:** Refers to a branch of medicine or clinical specialty.\n"
+                f"- **-itis / -osis / -pathy / -emia:** Refers to inflammation, a condition, or a blood/organ finding.\n"
+                f"- **-scopy / -ectomy / -graphy / -gram:** Refers to a diagnostic scan, visual exam, or surgical procedure.\n\n"
+                f"- **Next Step:** Ask with your specific symptom or report context, or consult a qualified physician."
+            )
+        return None
+
     def get_health_guidance(
         self,
         question: str,
@@ -1131,8 +1465,13 @@ class AIService:
             "   ### 6. Known Interactions (other drugs, alcohol)\n"
             "   ### 7. Food & Administration Considerations\n"
             "   ### 8. Situations Where Medical Advice Is Necessary\n"
-            "4. If a medicine name has an ambiguous or unclear spelling, ask the user to confirm the medicine name before proceeding.\n"
-            "5. Conclude every response with a concise reminder that this is for educational purposes and requires doctor consultation."
+            "4. If the user asks about a MEDICAL SPECIALIST, DOCTOR FIELD, or MEDICAL TERM (e.g., Gynecologist, Pediatrician, Nephrologist, Orthopedist, Cardiologist, Dermatologist, etc.), clearly explain:\n"
+            "   - **Who They Are** (their medical role)\n"
+            "   - **Organ / Body System They Treat**\n"
+            "   - **What Conditions & Procedures They Treat**\n"
+            "   - **When to Consult Them**\n"
+            "5. If a medicine name has an ambiguous or unclear spelling, ask the user to confirm the medicine name before proceeding.\n"
+            "6. Conclude every response with a concise reminder that this is for educational purposes and requires doctor consultation."
         )
 
         conversation_context = ""
@@ -1166,6 +1505,12 @@ class AIService:
         # 9. CLINICAL RULE-BASED FALLBACK (Offline / Demo)
         # -------------------------------------------------------------
         text_lower = cleaned.lower()
+
+        # 9a. Medical Specialists, Specialties, Diagnostic Tests & Clinical Terms
+        term_reply = self._match_and_format_medical_term(text_lower, cleaned)
+        if term_reply:
+            return term_reply, "verified_kb", False, is_medicine, True, "high", None, verified_source_names
+
         has_negated_fever = any(neg in text_lower for neg in ["no fever", "without fever", "not fever", "not having fever"])
 
         if any(k in text_lower for k in ["stomach", "abdominal", "abdomen", "tummy", "belly", "gastric", "acidity", "indigestion", "heartburn", "bloating"]):

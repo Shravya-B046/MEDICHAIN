@@ -1887,8 +1887,8 @@ function renderNearbyHospitals(hospitals, isFallbackList, unmatchedLocationText)
     setHelperStatus("emgHospitalStatus", statusText, hasUnmatchedForeignLocation ? "error" : "success");
 
     // Visually impaired voice feedback when nearby hospital is matched
-    var isA11yActive = document.body.classList.contains("a11y-mode") || localStorage.getItem("medichain_mode") === "a11y";
-    if (isA11yActive && window.MedichainA11y && typeof window.MedichainA11y.speakText === "function") {
+    var isA11yActive = (window.MedichainA11y && typeof window.MedichainA11y.isAccessible === "function" && window.MedichainA11y.isAccessible()) || localStorage.getItem("medichain_mode") === "accessible";
+    if (isA11yActive && window.MedichainA11y && typeof window.MedichainA11y.speak === "function") {
         var announceKey = hasUnmatchedForeignLocation ? ("unmatched:" + unmatchedLocationText) : nearest.name;
         if (announceKey !== lastAnnouncedHospitalName) {
             lastAnnouncedHospitalName = announceKey;
@@ -1896,8 +1896,17 @@ function renderNearbyHospitals(hospitals, isFallbackList, unmatchedLocationText)
                 ? ("Could not find map coordinates for " + unmatchedLocationText + ". Please speak or type your local hospital name.")
                 : ("Nearest hospital selected: " + nearest.name + (nearest.distanceKm !== null && nearest.distanceKm !== undefined ? ", " + nearest.distanceKm.toFixed(1) + " kilometers away" : "") + ".");
             setTimeout(function () {
-                try { window.MedichainA11y.speakText(spokenHospitalMsg); } catch (_) { }
+                try { window.MedichainA11y.speak(spokenHospitalMsg); } catch (_) { }
+                if (!hasUnmatchedForeignLocation && typeof window.MedichainA11y.tryAutoSubmitEmergency === "function") {
+                    setTimeout(function () {
+                        try { window.MedichainA11y.tryAutoSubmitEmergency(true); } catch (_) { }
+                    }, 900);
+                }
             }, 600);
+        } else if (!hasUnmatchedForeignLocation && typeof window.MedichainA11y.tryAutoSubmitEmergency === "function") {
+            setTimeout(function () {
+                try { window.MedichainA11y.tryAutoSubmitEmergency(true); } catch (_) { }
+            }, 400);
         }
     }
 }

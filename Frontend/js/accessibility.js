@@ -232,6 +232,26 @@
         }
     }
 
+    var pendingAutoSpeech = null;
+    var gestureUnlockAttached = false;
+
+    function attachSpeechUnlockHandler() {
+        if (gestureUnlockAttached) return;
+        gestureUnlockAttached = true;
+        var unlock = function () {
+            gestureUnlockAttached = false;
+            document.removeEventListener("pointerdown", unlock, true);
+            document.removeEventListener("keydown", unlock, true);
+            if (pendingAutoSpeech) {
+                var queued = pendingAutoSpeech;
+                pendingAutoSpeech = null;
+                speakText(queued.text, queued.options);
+            }
+        };
+        document.addEventListener("pointerdown", unlock, true);
+        document.addEventListener("keydown", unlock, true);
+    }
+
     function speakText(text, options) {
         options = options || {};
         var clean = cleanSpeechText(text);
@@ -251,84 +271,136 @@
             activeSpeechToken++;
             var myToken = activeSpeechToken;
             clearSpeechKeepAlive();
-            window.speechSynthesis.cancel();
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+            }
             if (window.speechSynthesis.paused) {
                 window.speechSynthesis.resume();
             }
 
-            whenVoicesReady(function () {
+            // Always wait 70ms after any cancel() (including external stopSpeaking) so Chrome does not swallow speak()
+            setTimeout(function () {
                 if (myToken !== activeSpeechToken) return;
 
-                var chunks = splitIntoSpeechChunks(clean);
-                var lang = options.lang || getActiveSpeechLang();
-                var voice = getIndianVoice(lang);
-                var rate = (typeof options.rate === "number") ? options.rate : getSpeechRate();
-                var finished = false;
-
-                var finishCallback = function () {
-                    if (finished) return;
-                    finished = true;
-                    isSpeakingSequence = false;
-                    clearSpeechKeepAlive();
-                    if (options.onDone && myToken === activeSpeechToken) {
-                        options.onDone();
-                    }
-                };
-
-                isSpeakingSequence = true;
-                // Chrome desktop keepalive prevents silent 15s cutoff on longer utterances
-                speechKeepAliveTimer = setInterval(function () {
-                    if (!isSpeakingSequence || myToken !== activeSpeechToken) {
-                        clearSpeechKeepAlive();
-                        return;
-                    }
-                    if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-                        window.speechSynthesis.pause();
-                        window.speechSynthesis.resume();
-                    }
-                }, 8000);
-
-                function speakChunkAt(idx) {
+                whenVoicesReady(function () {
                     if (myToken !== activeSpeechToken) return;
-                    if (idx >= chunks.length) {
-                        finishCallback();
-                        return;
-                    }
-                    var u = new SpeechSynthesisUtterance(chunks[idx]);
-                    if (voice) {
-                        u.voice = voice;
-                        u.lang = voice.lang;
-                    } else {
-                        u.lang = lang || "en-IN";
-                    }
-                    u.rate = rate;
-                    u.pitch = 1.0;
-                    u.volume = 1.0;
 
-                    u.onend = function () {
-                        if (myToken !== activeSpeechToken) return;
-                        speakChunkAt(idx + 1);
+                    var chunks = splitIntoSpeechChunks(clean);
+                    var lang = options.lang || getActiveSpeechLang();
+                    var voice = getIndianVoice(lang);
+                    var rate = (typeof options.rate === "number") ? options.rate : getSpeechRate();
+                    var finished = false;
+                    var retriedLocalVoice = false;
+
+                    var finishCallback = function () {
+                        if (finished) return;
+                        finished = true;
+                        isSpeakingSequence = false;
+                        clearSpeechKeepAlive();
+                        if (options.onDone && myToken === activeSpeechToken) {
+                            options.onDone();
+                        }
                     };
-                    u.onerror = function (err) {
-                        if (err && (err.error === "canceled" || err.error === "interrupted")) {
-                            clearSpeechKeepAlive();
+
+                    isSpeakingSequence = true;
+                    // Keepalive ONLY for remote/network voices; Windows local SAPI voices can freeze on pause/resume
+                    if (voice && voice.localService === false) {
+                        speechKeepAliveTimer = setInterval(function () {
+                            if (!isSpeakingSequence || myToken !== activeSpeechToken) {
+                                clearSpeechKeepAlive();
+                                return;
+                            }
+                            if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                                window.speechSynthesis.pause();
+                                window.speechSynthesis.resume();
+                            }
+                        }, 8000);
+                    }
+
+                    function speakChunkAt(idx) {
+                        if (myToken !== activeSpeechToken) return;
+                        if (idx >= chunks.length) {
+                            finishCallback();
                             return;
                         }
-                        if (myToken !== activeSpeechToken) return;
-                        speakChunkAt(idx + 1);
-                    };
+                        var u = new SpeechSynthesisUtterance(chunks[idx]);
+                        if (voice) {
+                            u.voice = voice;
+                            u.lang = voice.lang;
+                        } else {
+                            u.lang = lang || "en-IN";
+                        }
+                        u.rate = rate;
+                        u.pitch = 1.0;
+                        u.volume = 1.0;
 
-                    global._a11yActiveUtterance = u;
-                    window.speechSynthesis.speak(u);
-                }
+                        var chunkStarted = false;
+                        var startWatchdog = setTimeout(function () {
+                            if (chunkStarted || myToken !== activeSpeechToken || retriedLocalVoice) return;
+                            // Chrome TTS hung silently (common with remote Google voices); fall back to local system voice
+                            retriedLocalVoice = true;
+                            try { window.speechSynthesis.cancel(); } catch (e) { }
+                            var allVoices = window.speechSynthesis.getVoices() || [];
+                            voice = allVoices.find(function (v) {
+                                return v.localService && v.lang && v.lang.toLowerCase().startsWith("en");
+                            }) || allVoices.find(function (v) { return v.localService; }) || null;
+                            setTimeout(function () {
+                                if (myToken === activeSpeechToken) speakChunkAt(idx);
+                            }, 60);
+                        }, 1400);
 
-                speakChunkAt(0);
+                        u.onstart = function () {
+                            chunkStarted = true;
+                            clearTimeout(startWatchdog);
+                        };
+                        u.onend = function () {
+                            clearTimeout(startWatchdog);
+                            if (myToken !== activeSpeechToken) return;
+                            speakChunkAt(idx + 1);
+                        };
+                        u.onerror = function (err) {
+                            clearTimeout(startWatchdog);
+                            var errCode = err && err.error ? err.error : "";
+                            if (errCode === "canceled" || errCode === "interrupted") {
+                                clearSpeechKeepAlive();
+                                return;
+                            }
+                            if (errCode === "not-allowed") {
+                                isSpeakingSequence = false;
+                                clearSpeechKeepAlive();
+                                pendingAutoSpeech = { text: clean, options: options };
+                                attachSpeechUnlockHandler();
+                                showA11yStatus("🔇 Tap anywhere or press Spacebar to enable voice audio.");
+                                return;
+                            }
+                            if (!retriedLocalVoice && voice && voice.localService === false) {
+                                retriedLocalVoice = true;
+                                var allVoices = window.speechSynthesis.getVoices() || [];
+                                var localFallback = allVoices.find(function (v) {
+                                    return v.localService && v.lang && v.lang.toLowerCase().startsWith("en");
+                                }) || allVoices.find(function (v) { return v.localService; }) || null;
+                                if (localFallback) {
+                                    voice = localFallback;
+                                    speakChunkAt(idx);
+                                    return;
+                                }
+                            }
+                            if (myToken !== activeSpeechToken) return;
+                            speakChunkAt(idx + 1);
+                        };
 
-                // Safety fallback if browser speech synthesis hangs silently
-                if (options.onDone) {
-                    setTimeout(finishCallback, Math.max(5500, clean.length * 115));
-                }
-            });
+                        global._a11yActiveUtterance = u;
+                        window.speechSynthesis.speak(u);
+                    }
+
+                    speakChunkAt(0);
+
+                    // Safety fallback if browser speech synthesis hangs silently
+                    if (options.onDone) {
+                        setTimeout(finishCallback, Math.max(5500, clean.length * 115));
+                    }
+                });
+            }, 70);
         } catch (e) {
             isSpeakingSequence = false;
             clearSpeechKeepAlive();
@@ -982,14 +1054,16 @@
             return toTitleCaseLabel(cleaned);
         }
 
-        // A. Submit intent
+        // A. Submit intent (handles "submit the request", "submit request", "submit emergency request", "send the request", etc.)
         var wantsSubmit = false;
-        if (/^(submit|send|log|confirm)(\s+(the\s+|my\s+)?emergency(\s+request)?)?$/i.test(working)) {
+        var submitStandaloneRe = /^(?:please\s+)?(?:submit|send|log|confirm|place|raise|dispatch)(?:\s+(?:the|my|this))?(?:\s+emergency)?(?:\s+(?:request|form|case))?(?:\s+now|\s+please)?$/i;
+        var submitTrailingRe = /(?:,|\band\b|\bthen\b)\s*(?:please\s+)?(?:submit|send|log|confirm|place|raise)(?:\s+(?:the|my|this))?(?:\s+emergency)?(?:\s+(?:request|form|case))?(?:\s+now|\s+please)?\s*$/i;
+        if (submitStandaloneRe.test(working)) {
             wantsSubmit = true;
             working = "";
-        } else if (/(?:,|\band\b|\bthen\b)\s*(submit|send\s+request|submit\s+emergency(\s+request)?)\s*$/i.test(working)) {
+        } else if (submitTrailingRe.test(working)) {
             wantsSubmit = true;
-            working = working.replace(/(?:,|\band\b|\bthen\b)\s*(submit|send\s+request|submit\s+emergency(\s+request)?)\s*$/i, "").trim();
+            working = working.replace(submitTrailingRe, "").trim();
         }
 
         // B. GPS / Use Current Location intent
@@ -1114,7 +1188,12 @@
 
         // G. Apply Submit if requested
         if (wantsSubmit) {
-            if (emgType && emgType.value === "Other" && (!emgCustom || !emgCustom.value.trim())) {
+            if (!emgType || !emgType.value) {
+                playTone("error");
+                speakText("Please speak your emergency type first, such as Road Accident or Cardiac Emergency, before submitting.");
+                return true;
+            }
+            if (emgType.value === "Other" && (!emgCustom || !emgCustom.value.trim())) {
                 global._a11yAwaitingCustomEmergency = true;
                 playTone("error");
                 speakText("Please speak your custom emergency type before submitting.", {
@@ -1124,9 +1203,23 @@
                 });
                 return true;
             }
+            if (!emgLoc || !emgLoc.value.trim()) {
+                playTone("error");
+                speakText("Please say Use Current Location or speak your incident location before submitting.");
+                return true;
+            }
+            var emgHospitalEl = document.getElementById("emgHospital");
+            if (!emgHospitalEl || !emgHospitalEl.value.trim()) {
+                playTone("error");
+                speakText("Destination hospital is not filled yet. Please wait a moment for nearby hospitals or speak a hospital name.");
+                return true;
+            }
             var subBtn = document.getElementById("emgSubmitBtn");
             if (subBtn) {
+                global._a11yEmergencyAutoSubmitArmed = false;
+                global._a11yAwaitingHospitalForAutoSubmit = false;
                 playTone("success");
+                speakText("Submitting your emergency request to " + emgHospitalEl.value.trim() + " now.");
                 subBtn.click();
                 return true;
             }
@@ -1139,16 +1232,66 @@
                 suffix = ". Speak your emergency now.";
             } else if (!extractedLoc && !wantsGps && emgLoc && !emgLoc.value.trim()) {
                 suffix = ". Now say Use Current Location or speak your incident location.";
+            } else {
+                global._a11yEmergencyAutoSubmitArmed = true;
+                if (extractedLoc || wantsGps) {
+                    global._a11yAwaitingHospitalForAutoSubmit = true;
+                }
             }
             speakText(spokenParts.join(". ") + suffix, listenForCustomNext ? {
                 onDone: function () {
                     try { startSpacebarVoiceCommand(); } catch (e) { }
                 }
-            } : undefined);
+            } : (!global._a11yAwaitingHospitalForAutoSubmit ? {
+                onDone: function () {
+                    tryAutoSubmitEmergencyIfComplete(false);
+                }
+            } : undefined));
             return true;
         }
 
         return false;
+    }
+
+    function tryAutoSubmitEmergencyIfComplete(fromHospitalLookup) {
+        if (!isAccessibleMode() || getCurrentPageKey() !== "emergency") return false;
+        if (fromHospitalLookup) {
+            global._a11yAwaitingHospitalForAutoSubmit = false;
+        }
+        if (!global._a11yEmergencyAutoSubmitArmed || global._a11yAwaitingHospitalForAutoSubmit || global._a11yEmergencySubmitting) {
+            return false;
+        }
+
+        var emgType = document.getElementById("emgType");
+        var emgCustom = document.getElementById("emgCustomType");
+        var emgPriority = document.getElementById("emgPriority");
+        var emgLoc = document.getElementById("emgLocation");
+        var emgHospital = document.getElementById("emgHospital");
+        var subBtn = document.getElementById("emgSubmitBtn");
+
+        var hasType = emgType && emgType.value && (emgType.value !== "Other" || (emgCustom && emgCustom.value.trim()));
+        var hasPriority = emgPriority && emgPriority.value;
+        var hasLocation = emgLoc && emgLoc.value.trim().length > 0;
+        var hasHospital = emgHospital && emgHospital.value.trim().length > 0;
+
+        if (!hasType || !hasPriority || !hasLocation || !hasHospital || !subBtn) {
+            return false;
+        }
+
+        global._a11yEmergencyAutoSubmitArmed = false;
+        global._a11yEmergencySubmitting = true;
+        var hospName = emgHospital.value.trim();
+
+        setTimeout(function () {
+            try {
+                playTone("success");
+                speakText("All emergency details are filled. Submitting your emergency request to " + hospName + " now.");
+                subBtn.click();
+            } finally {
+                setTimeout(function () { global._a11yEmergencySubmitting = false; }, 2500);
+            }
+        }, 650);
+        return true;
     }
 
     function routeSpokenCommand(transcript) {
@@ -1699,6 +1842,7 @@
         detectCurrentLocationQuestion: detectCurrentLocationQuestion,
         getCurrentTabMessage: getCurrentTabMessage,
         handleGlobalCommand: handleGlobalCommand,
+        tryAutoSubmitEmergency: tryAutoSubmitEmergencyIfComplete,
         whereAmI: function () {
             playTone("nav");
             speakText(getCurrentTabMessage());
