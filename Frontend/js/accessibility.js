@@ -508,7 +508,7 @@
     function getTabContentsDescription(pageKey) {
         var key = pageKey || getCurrentPageKey();
         var descriptions = {
-            dashboard: "The 3 core features here are AI Health Assistant, Emergency Coordination, and AI Preliminary Report Analysis.",
+            dashboard: "The 3 core features here are AI Health Assistant, Emergency Coordination, and AI Preliminary Report Analysis. Press Spacebar to speak any tab name, or say Close MEDICHAIN anytime to exit.",
             assistant: "Press Spacebar anytime and speak your health or medicine question directly to chat with the AI Health Assistant. At the bottom of the screen, you can also click the message text box to type and press Enter, click the plus Add File button on the bottom left of the box to upload a medicine image or report, click the Microphone button to dictate, or click Send. You can also say Speak Out Loud or Clear Chat.",
             resources: "Here you have bed availability, ICU beds, doctors on duty, ambulances, search and category filter, and the resource details table.",
             emergency: "Here you can select Emergency Type or Other, set location using GPS or voice, choose a nearby hospital, and send your emergency request to the Admin Dispatch Portal.",
@@ -561,8 +561,8 @@
             ? (" Clickable buttons on screen right now include: " + clickables.join(", ") + ".")
             : "";
         var extraGuide = key === "assistant"
-            ? " To chat by voice, press Spacebar anywhere on the page and speak your health question directly, or say Upload to attach a medicine photo or report. Say Click followed by any button name to press it."
-            : " Press Spacebar anytime and say Click followed by any button name.";
+            ? " To chat by voice, press Spacebar anywhere on the page and speak your health question directly, or say Upload to attach a medicine photo or report. Say Click followed by any button name to press it, Stop to pause speech, or Close MEDICHAIN to exit."
+            : " Press Spacebar anytime and say Click followed by any button name, Stop to pause speech, or Close MEDICHAIN to exit.";
         return "You are on the " + tabLabel + " screen. " + desc + btnListText + extraGuide;
     }
 
@@ -1506,7 +1506,7 @@
 
         // Page-Specific Voice Actions on Report Analysis BEFORE generic nav matching
         if (currentKey === "reports") {
-            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|where\s+am\s+i|what\s+is\s+happening|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
+            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|close|exit|quit|where\s+am\s+i|what\s+is\s+happening|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
             var isReportSectionSelf = /\b(report\s+analysis(\s+(tab|page|section))?|reports?\s+(tab|page|section))\b/.test(lower);
 
             if (!isOtherTabNav && !isReportSectionSelf) {
@@ -1721,6 +1721,7 @@
             '  <p>Use <strong>Tab / Arrow Keys</strong> to hear tabs and <strong>Enter</strong> to open, or press <strong>Escape</strong> to close.</p>' +
             '  <div class="a11y-quick-menu-list">' +
             menuLinksHtml +
+            '    <button type="button" class="a11y-menu-link" onclick="MedichainA11y.closeApp()">🛡️ Close MEDICHAIN</button>' +
             '    <button type="button" class="a11y-menu-link a11y-menu-close" onclick="MedichainA11y.toggleQuickMenu()">✕ Close Menu (Escape)</button>' +
             '  </div>' +
             '</div>';
@@ -2049,6 +2050,11 @@
         startVoice: startSpacebarVoiceCommand,
         readPage: readCurrentPageSummary,
         toggleQuickMenu: toggleQuickMenuOverlay,
+        closeApp: function () {
+            var menu = document.getElementById("a11yQuickMenuOverlay");
+            if (menu) menu.remove();
+            executeCloseAppByVoice(true);
+        },
         toggleAutoSpeak: function () {
             var next = !isAutoSpeakEnabled();
             localStorage.setItem("medichain_autospeak", next ? "true" : "false");
