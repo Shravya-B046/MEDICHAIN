@@ -1724,12 +1724,79 @@ body {
     border: none;
     border-radius: 7px;
     background: transparent;
-    color: #475569;
+    color: #1e293b;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s ease;
     outline: none;
+}
+
+.dispatch-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+    .dispatch-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .dispatch-stats {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dispatch-stat-card {
+    position: relative;
+    border-top: 4px solid #2F5CA3;
+}
+
+.dispatch-stat-card h3 {
+    color: #334155;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 10px;
+}
+
+.dispatch-stat-card h1 {
+    font-size: 32px;
+    font-weight: 800;
+    margin: 4px 0 8px 0;
+}
+
+.dispatch-stat-card.card-total { border-top-color: #2563eb; }
+.dispatch-stat-card.card-total h1 { color: #2563eb; }
+
+.dispatch-stat-card.card-pending { border-top-color: #d97706; }
+.dispatch-stat-card.card-pending h1 { color: #d97706; }
+
+.dispatch-stat-card.card-dispatched { border-top-color: #0284c7; }
+.dispatch-stat-card.card-dispatched h1 { color: #0284c7; }
+
+.dispatch-stat-card.card-resolved { border-top-color: #059669; }
+.dispatch-stat-card.card-resolved h1 { color: #059669; }
+
+.dispatch-stat-card .dispatch-badge {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 11px;
+    border-radius: 9999px;
+}
+
+.dispatch-stat-card .badge-total { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.dispatch-stat-card .badge-pending { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.dispatch-stat-card .badge-dispatched { background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd; }
+.dispatch-stat-card .badge-resolved { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+
+.dispatch-queue-subtitle {
+    color: #1e293b;
+    font-size: 13.5px;
+    font-weight: 500;
+    margin: 0;
 }
 
 .emg-tab-btn:hover {
@@ -1839,9 +1906,10 @@ body {
 }
 
 .emergency-section-title p {
-    margin: 3px 0 0 0;
-    font-size: 12.5px;
-    color: #64748b;
+    margin: 4px 0 0 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: #334155;
 }
 
 .section-counter-badge {
@@ -2233,10 +2301,16 @@ body.a11y-high-contrast .nearby-hospital-card.selected {
     background: #1e293b !important;
 }
 
-body.a11y-high-contrast .demo-label {
+body.a11y-high-contrast .demo-label,
+body.a11y-high-contrast .dispatch-stat-card .dispatch-badge {
     background: #1e293b !important;
     color: #38bdf8 !important;
     border-color: #38bdf8 !important;
+}
+
+body.a11y-high-contrast .dispatch-queue-subtitle,
+body.a11y-high-contrast .emergency-section-title p {
+    color: #e2e8f0 !important;
 }
 
 body.a11y-high-contrast :focus-visible {
