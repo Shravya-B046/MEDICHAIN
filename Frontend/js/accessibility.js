@@ -349,6 +349,7 @@
         var path = (window.location.pathname || "").toLowerCase();
         if (path.indexOf("assistant") !== -1) return "assistant";
         if (path.indexOf("resources") !== -1) return "resources";
+        if (path.indexOf("dispatch") !== -1) return "dispatch";
         if (path.indexOf("emergency") !== -1) return "emergency";
         if (path.indexOf("reports") !== -1) return "reports";
         if (path.indexOf("admin") !== -1) return "admin";
@@ -360,9 +361,10 @@
             dashboard: "Dashboard",
             assistant: "AI Health Assistant",
             resources: "Hospital Resources",
+            dispatch: "Emergency Dispatch",
             emergency: "Emergency Coordination",
             reports: "Report Analysis",
-            admin: "Admin Panel"
+            admin: "Admin Dashboard"
         };
         return tabNames[pageKey || getCurrentPageKey()] || "MEDICHAIN";
     }
@@ -384,8 +386,9 @@
             assistant: "Here you have AI Health Assistant chat, quick health topics, voice input, medicine scan, language selector, and Speak Out Loud.",
             resources: "Here you have bed availability, ICU beds, doctors on duty, ambulances, search and category filter, and the resource details table.",
             emergency: "Here you can select Emergency Type or Other, set location using GPS or voice, choose a nearby hospital, and send your emergency request to the Admin Dispatch Portal.",
+            dispatch: "Here you have Emergency Dispatch Overview and the Emergency Response Dispatch Queue to dispatch ambulances and resolve cases.",
             reports: "Here you have Upload Medical Report, Analyze Report button, and Preliminary Analysis. Press Spacebar and say Open File Explorer to choose files or a folder, or say Select followed by your report name.",
-            admin: "Here you have Platform Overview, the Emergency Dispatch Queue to dispatch ambulances and resolve requests, Hospital Management, and Hospital Resources."
+            admin: "Here you have Hospital Overview, Register a New Hospital form, and Registered Hospitals table."
         };
         return descriptions[key] || "Press Spacebar anytime to speak a voice command, ask what is on this screen, or open another tab.";
     }
@@ -554,12 +557,12 @@
             if (rows.length) {
                 parts.push("Showing " + rows.length + " hospital resource rows.");
             }
-        } else if (key === "emergency") {
+        } else if (key === "emergency" || key === "dispatch") {
             var et = document.getElementById("emgTotal");
             var ea = document.getElementById("emgActive");
             var ed = document.getElementById("emgDispatched");
             var er = document.getElementById("emgResolved");
-            parts.push("Emergency Coordination Summary.");
+            parts.push(key === "dispatch" ? "Emergency Dispatch Summary." : "Emergency Coordination Summary.");
             if (et) parts.push("Total emergencies: " + et.textContent.trim() + ".");
             if (ea) parts.push("Active emergencies: " + ea.textContent.trim() + ".");
             if (ed) parts.push("Ambulances dispatched: " + ed.textContent.trim() + ".");
@@ -608,7 +611,7 @@
                 label: "Report Analysis"
             },
             {
-                re: /\b(request|call|send|book|get|need|where.*ambulance|where.*sos|where.*emergency|how.*emergency).*\b(emergency|ambulance|sos)\b|\b(emergency\s+(resources|section|tab|page))\b/,
+                re: /\b(request|call|send|book|get|need|dispatch|where.*ambulance|where.*sos|where.*emergency|how.*emergency).*\b(emergency|ambulance|sos|dispatch)\b|\b(emergency\s+(resources|section|tab|page|dispatch))\b/,
                 url: "emergency.html",
                 label: "Emergency Coordination"
             },
@@ -636,10 +639,10 @@
 
         var tabRoutes = [
             { patterns: [/\b(report analysis|reports|report|lab report|medical report)\b/], url: "reports.html", label: "Report Analysis" },
-            { patterns: [/\b(emergency coordination|emergency resources|emergency|ambulance|sos)\b/], url: "emergency.html", label: "Emergency Coordination" },
+            { patterns: [/\b(emergency dispatch|emergency coordination|emergency resources|emergency|ambulance|sos)\b/], url: "emergency.html", label: "Emergency Coordination" },
             { patterns: [/\b(hospital resources|hospital resource|hospitals|hospital|resources|beds|icu)\b/], url: "resources.html", label: "Hospital Resources" },
             { patterns: [/\b(ai health assistant|health assistant|ai assistant|assistant|ai chat|chatbot|talk to ai)\b/], url: "assistant.html", label: "AI Health Assistant" },
-            { patterns: [/\b(admin panel|administration|admin)\b/], url: "admin.html", label: "Admin Panel" },
+            { patterns: [/\b(admin dashboard|admin panel|administration|admin)\b/], url: "admin.html", label: "Admin Dashboard" },
             { patterns: [/\b(dashboard|home|main menu|overview)\b/], url: "dashboard.html", label: "Dashboard" }
         ];
 
@@ -792,7 +795,7 @@
         var navTarget = detectNavigationTarget(lower);
         if (navTarget) {
             var isAdminUser = getPortalRoleKey() === "admin";
-            var isAdminTarget = navTarget.url.indexOf("admin") === 0 || navTarget.url.indexOf("resources") === 0;
+            var isAdminTarget = navTarget.url.indexOf("admin") === 0 || navTarget.url.indexOf("dispatch") === 0 || navTarget.url.indexOf("resources") === 0;
             if (!isAdminUser && isAdminTarget) {
                 playTone("error");
                 var deniedMsg = navTarget.label + " is only available in the Hospital Admin Portal. Please sign in as Hospital Admin to access it.";
@@ -801,7 +804,9 @@
             }
             if (isAdminUser && !isAdminTarget) {
                 if (navTarget.url.indexOf("emergency") === 0) {
-                    navTarget = { url: "admin.html#dispatchSection", label: "Emergency Dispatch" };
+                    navTarget = { url: "dispatch.html", label: "Emergency Dispatch" };
+                } else if (navTarget.url.indexOf("dashboard") === 0) {
+                    navTarget = { url: "admin.html", label: "Admin Dashboard" };
                 } else {
                     playTone("error");
                     var adminNote = navTarget.label + " is inside the Patient Portal. You are currently in the Hospital Admin Portal.";
@@ -1360,7 +1365,7 @@
         var menuLinksHtml = isAdminUser
             ? (
                 '    <a href="admin.html" class="a11y-menu-link">⚙️ Admin Dashboard</a>' +
-                '    <a href="admin.html#dispatchSection" class="a11y-menu-link">🚑 Emergency Dispatch Queue</a>' +
+                '    <a href="dispatch.html" class="a11y-menu-link">🚑 Emergency Dispatch Queue</a>' +
                 '    <a href="resources.html" class="a11y-menu-link">🏥 Hospital Beds &amp; ICU Resources</a>'
             )
             : (

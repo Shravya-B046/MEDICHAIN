@@ -1,13 +1,13 @@
 /**
  * MEDICHAIN Dual-Portal Role Guard & Navigation Splitter
  * Separates MEDICHAIN into:
- *  1) Admin Portal (admin.html, resources.html)
+ *  1) Admin Portal (admin.html, dispatch.html, resources.html)
  *  2) Patient & Doctor Portal (dashboard.html, assistant.html, emergency.html, reports.html)
  */
 (function (global) {
     "use strict";
 
-    var ADMIN_PAGES = ["admin.html", "resources.html"];
+    var ADMIN_PAGES = ["admin.html", "dispatch.html", "resources.html"];
     var CLINICAL_PAGES = ["dashboard.html", "assistant.html", "emergency.html", "reports.html"];
 
     function getAuthData() {
@@ -45,7 +45,7 @@
 
         if (admin && CLINICAL_PAGES.indexOf(currentFile) !== -1) {
             if (currentFile === "emergency.html") {
-                window.location.replace("admin.html#dispatchSection");
+                window.location.replace("dispatch.html");
             } else {
                 window.location.replace("admin.html");
             }
@@ -61,7 +61,7 @@
         if (roleKey === "admin") {
             return [
                 '<li><a href="admin.html" class="' + (currentFile === "admin.html" ? "active" : "") + '" title="Admin Dashboard"><span class="nav-icon">⚙️</span><span class="nav-text"> Admin Dashboard</span></a></li>',
-                '<li><a href="admin.html#dispatchSection" title="Emergency Dispatch"><span class="nav-icon">🚑</span><span class="nav-text"> Emergency Dispatch</span></a></li>',
+                '<li><a href="dispatch.html" class="' + (currentFile === "dispatch.html" ? "active" : "") + '" title="Emergency Dispatch"><span class="nav-icon">🚑</span><span class="nav-text"> Emergency Dispatch</span></a></li>',
                 '<li><a href="resources.html" class="' + (currentFile === "resources.html" ? "active" : "") + '" title="Hospital Resources"><span class="nav-icon">🏥</span><span class="nav-text"> Hospital Resources</span></a></li>'
             ].join("");
         }
