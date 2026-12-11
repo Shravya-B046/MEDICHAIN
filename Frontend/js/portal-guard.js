@@ -68,7 +68,7 @@
 
         return [
             '<li><a href="dashboard.html" class="' + (currentFile === "dashboard.html" ? "active" : "") + '" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text"> Dashboard</span></a></li>',
-            '<li><a href="assistant.html" class="' + (currentFile === "assistant.html" ? "active" : "") + '" title="AI Health Assistant"><span class="nav-icon">🩺</span><span class="nav-text"> AI Health Assistant</span></a></li>',
+            '<li><a href="assistant.html" class="' + (currentFile === "assistant.html" ? "active" : "") + '" title="AI Health Assistant"><span class="nav-icon">🤖</span><span class="nav-text"> AI Health Assistant</span></a></li>',
             '<li><a href="emergency.html" class="' + (currentFile === "emergency.html" ? "active" : "") + '" title="Emergency Coordination"><span class="nav-icon">🚨</span><span class="nav-text"> Emergency Coordination</span></a></li>',
             '<li><a href="reports.html" class="' + (currentFile === "reports.html" ? "active" : "") + '" title="Report Analysis"><span class="nav-icon">📄</span><span class="nav-text"> Report Analysis</span></a></li>'
         ].join("");
