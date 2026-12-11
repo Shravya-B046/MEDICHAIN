@@ -15,6 +15,7 @@ from app.config import settings
 from app.database import Base, engine, SessionLocal, get_active_database_info
 from app.routers import (
     assistant_router,
+    auth_router,
     emergency_router,
     hospitals_router,
     reports_router,
@@ -79,6 +80,7 @@ app.add_middleware(
 )
 
 # Mount Feature Routers under /api
+app.include_router(auth_router)
 app.include_router(hospitals_router)
 app.include_router(resources_router)
 app.include_router(emergency_router)

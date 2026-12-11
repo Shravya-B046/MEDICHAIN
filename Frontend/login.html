@@ -96,9 +96,38 @@
         }
 
         body.a11y-login .role-selector-container,
+        body.a11y-login .auth-mode-tabs,
         body.a11y-login #loginForm,
         body.a11y-login .auth-footer {
             display: none !important;
+        }
+
+        .auth-mode-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+        }
+
+        .auth-mode-tab {
+            border: none;
+            background: transparent;
+            color: #475569;
+            font-weight: 700;
+            font-size: 13.5px;
+            padding: 9px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .auth-mode-tab.active {
+            background: #ffffff;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
         }
 
         .voice-auth-header {
@@ -364,18 +393,36 @@
                 </div>
             </div>
 
+            <!-- Sign In / Register Switcher -->
+            <div class="auth-mode-tabs" role="tablist" aria-label="Authentication Mode">
+                <button type="button" class="auth-mode-tab active" id="tabSignIn" role="tab" aria-selected="true"
+                    onclick="setAuthMode('login')">Sign In</button>
+                <button type="button" class="auth-mode-tab" id="tabRegister" role="tab" aria-selected="false"
+                    onclick="setAuthMode('register')">Register</button>
+            </div>
+
             <!-- Alert Notification Box -->
             <div id="loginAlert" class="auth-alert" role="alert"></div>
 
-            <!-- Login Form -->
+            <!-- Login / Registration Form -->
             <form id="loginForm" class="auth-form" onsubmit="handleLogin(event)" novalidate>
+
+                <!-- Full Name Input (Registration Only) -->
+                <div class="form-group" id="fullNameGroup" style="display: none;">
+                    <label for="fullName">Full Name</label>
+                    <div class="input-container">
+                        <span class="input-icon">👤</span>
+                        <input type="text" id="fullName" name="fullName" placeholder="Enter your full name"
+                            autocomplete="name">
+                    </div>
+                </div>
 
                 <!-- Email Input -->
                 <div class="form-group">
-                    <label for="email" id="emailLabel">Email Address</label>
+                    <label for="email" id="emailLabel">Gmail Address</label>
                     <div class="input-container">
                         <span class="input-icon">✉️</span>
-                        <input type="email" id="email" name="email" placeholder="patient@medichain.org" required
+                        <input type="email" id="email" name="email" placeholder="patient@gmail.com" required
                             autocomplete="email">
                     </div>
                 </div>
@@ -385,8 +432,8 @@
                     <label for="password">Password</label>
                     <div class="input-container">
                         <span class="input-icon">🔒</span>
-                        <input type="password" id="password" name="password" placeholder="Enter your password" required
-                            autocomplete="current-password">
+                        <input type="password" id="password" name="password"
+                            placeholder="Min 8 chars (letter & number)" required autocomplete="current-password">
                         <button type="button" class="toggle-password" id="togglePassword"
                             onclick="togglePasswordVisibility()" aria-label="Toggle password visibility"
                             title="Show/Hide password">
@@ -396,7 +443,7 @@
                 </div>
 
                 <!-- Remember Me & Forgot Password -->
-                <div class="form-options">
+                <div class="form-options" id="loginOptionsRow">
                     <label class="remember-me">
                         <input type="checkbox" id="rememberMe">
                         <span>Remember me</span>
@@ -420,6 +467,10 @@
     </div>
 
     <script>
+        const AUTH_API = "http://localhost:8000/api/auth";
+        const GMAIL_REGEX = /^[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?@gmail\.com$/;
+        const ORG_EMAIL_REGEX = /^[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.org$/;
+
         const ROLES = {
             patient: {
                 title: "Patient",
@@ -427,8 +478,10 @@
                 badgeIcon: "👤",
                 badgeText: "Accessing: <strong>Patient Portal</strong>",
                 description: "Access personal health records, AI Assistant, Reports & Emergency requests",
-                placeholder: "patient@medichain.org",
+                emailLabel: "Gmail Address",
+                placeholder: "patient@gmail.com",
                 btnText: "Sign In as Patient",
+                registerBtnText: "Register Patient Account",
                 redirect: "dashboard.html"
             },
             admin: {
@@ -437,13 +490,62 @@
                 badgeIcon: "🏥",
                 badgeText: "Accessing: <strong>Admin Portal (Dispatch & Resources)</strong>",
                 description: "Manage emergency dispatch, hospital beds, ICU & registered facilities",
+                emailLabel: "Organizational .org Email",
                 placeholder: "admin@hospital.org",
                 btnText: "Sign In as Hospital Admin",
+                registerBtnText: "Register Hospital Admin Account",
                 redirect: "admin.html"
             }
         };
 
         let currentRole = "patient";
+        let currentAuthMode = "login"; // "login" | "register"
+
+        function isValidGmail(email) {
+            const cleaned = String(email || "").trim().toLowerCase();
+            const localPart = cleaned.split("@")[0] || "";
+            return GMAIL_REGEX.test(cleaned) && !localPart.includes("..");
+        }
+
+        function isValidOrgEmail(email) {
+            const cleaned = String(email || "").trim().toLowerCase();
+            const localPart = cleaned.split("@")[0] || "";
+            return ORG_EMAIL_REGEX.test(cleaned) && !localPart.includes("..");
+        }
+
+        function isValidPassword(password) {
+            return (
+                typeof password === "string" &&
+                password.length >= 8 &&
+                /[A-Za-z]/.test(password) &&
+                /\d/.test(password)
+            );
+        }
+
+        function extractApiError(data, fallback) {
+            if (Array.isArray(data && data.detail) && data.detail.length > 0) {
+                const msg = data.detail[0] && data.detail[0].msg ? data.detail[0].msg : "";
+                return msg.replace(/^Value error,\s*/i, "") || fallback;
+            }
+            return (data && data.detail) || fallback;
+        }
+
+        function setAuthMode(mode) {
+            currentAuthMode = mode === "register" ? "register" : "login";
+            const isRegister = currentAuthMode === "register";
+            const config = ROLES[currentRole];
+
+            document.getElementById("tabSignIn").classList.toggle("active", !isRegister);
+            document.getElementById("tabRegister").classList.toggle("active", isRegister);
+            document.getElementById("tabSignIn").setAttribute("aria-selected", String(!isRegister));
+            document.getElementById("tabRegister").setAttribute("aria-selected", String(isRegister));
+
+            document.getElementById("fullNameGroup").style.display = isRegister ? "block" : "none";
+            document.getElementById("loginOptionsRow").style.display = isRegister ? "none" : "flex";
+            document.getElementById("password").autocomplete = isRegister ? "new-password" : "current-password";
+            document.getElementById("btnText").textContent = isRegister ? config.registerBtnText : config.btnText;
+            hideAlert();
+        }
 
         function selectRole(roleKey) {
             if (!ROLES[roleKey]) return;
@@ -456,8 +558,10 @@
             document.getElementById("portalDescription").textContent = config.description;
             document.getElementById("badgeIcon").textContent = config.badgeIcon;
             document.getElementById("badgeText").innerHTML = config.badgeText;
+            document.getElementById("emailLabel").textContent = config.emailLabel;
             document.getElementById("email").placeholder = config.placeholder;
-            document.getElementById("btnText").textContent = config.btnText;
+            document.getElementById("btnText").textContent =
+                currentAuthMode === "register" ? config.registerBtnText : config.btnText;
             hideAlert();
         }
 
@@ -486,39 +590,43 @@
             alertBox.style.display = "none";
         }
 
-        function handleLogin(event) {
+        async function handleLogin(event) {
             event.preventDefault();
             hideAlert();
 
-            const email = document.getElementById("email").value.trim();
+            const fullName = document.getElementById("fullName").value.trim();
+            const email = document.getElementById("email").value.trim().toLowerCase();
             const password = document.getElementById("password").value;
             const rememberMe = document.getElementById("rememberMe").checked;
             const submitBtn = document.getElementById("submitBtn");
             const btnText = document.getElementById("btnText");
             const btnSpinner = document.getElementById("btnSpinner");
             const config = ROLES[currentRole];
+            const isRegister = currentAuthMode === "register";
 
-            if (!email) {
-                showAlert("Please enter your email address.", "error");
+            if (isRegister && fullName.length < 2) {
+                showAlert("Please enter your full name (at least 2 characters).", "error");
+                document.getElementById("fullName").focus();
+                return;
+            }
+
+            const isAdmin = currentRole === "admin";
+            const emailValid = isAdmin ? isValidOrgEmail(email) : isValidGmail(email);
+            const emailErrMsg = isAdmin
+                ? "Invalid email or password. Hospital Admin accounts require a valid organizational .org email address and a valid password."
+                : "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and password.";
+            const passwordErrMsg = isAdmin
+                ? "Invalid email or password. Hospital Admin accounts require a valid organizational .org email address and a password of at least 8 characters with a letter and a number."
+                : "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and a password of at least 8 characters with at least one letter and one number.";
+
+            if (!email || !emailValid) {
+                showAlert(emailErrMsg, "error");
                 document.getElementById("email").focus();
                 return;
             }
 
-            const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!emailPattern.test(email)) {
-                showAlert("Please enter a valid email address.", "error");
-                document.getElementById("email").focus();
-                return;
-            }
-
-            if (!password) {
-                showAlert("Please enter your password.", "error");
-                document.getElementById("password").focus();
-                return;
-            }
-
-            if (password.length < 6) {
-                showAlert("Password must be at least 6 characters.", "error");
+            if (!password || !isValidPassword(password)) {
+                showAlert(passwordErrMsg, "error");
                 document.getElementById("password").focus();
                 return;
             }
@@ -527,21 +635,74 @@
             btnSpinner.style.display = "inline";
             submitBtn.disabled = true;
 
-            setTimeout(() => {
+            try {
+                if (isRegister) {
+                    const res = await fetch(`${AUTH_API}/register`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            email,
+                            password,
+                            full_name: fullName,
+                            role: config.title
+                        })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        showAlert(
+                            extractApiError(
+                                data,
+                                "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and password."
+                            ),
+                            "error"
+                        );
+                        return;
+                    }
+
+                    setAuthMode("login");
+                    document.getElementById("email").value = email;
+                    document.getElementById("password").value = "";
+                    showAlert(data.message || "Account registered! Please sign in with your Gmail and password.", "success");
+                    return;
+                }
+
+                const res = await fetch(`${AUTH_API}/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email, password, role: config.title })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    showAlert(
+                        extractApiError(
+                            data,
+                            "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and password."
+                        ),
+                        "error"
+                    );
+                    return;
+                }
+
                 const userData = {
-                    email: email.toLowerCase(),
+                    email: data.user.email,
                     role: config.title,
                     portal: config.portal,
                     roleKey: currentRole,
                     loginTime: new Date().toISOString()
                 };
 
+                sessionStorage.setItem("medichain_token", data.access_token);
+                sessionStorage.setItem("medichain_user", JSON.stringify(data.user));
                 if (rememberMe) {
                     localStorage.setItem("medichain_auth", JSON.stringify(userData));
                 } else {
                     sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
                 }
-                const displayAlphaName = email.split("@")[0].replace(/[^a-zA-Z\s]/g, " ").replace(/\s+/g, " ").trim();
+
+                const displayAlphaName = (data.user.full_name || email.split("@")[0])
+                    .replace(/[^a-zA-Z\s]/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim();
                 if (displayAlphaName) {
                     localStorage.setItem("medichain_patient_name", displayAlphaName);
                 } else {
@@ -554,18 +715,31 @@
                 setTimeout(() => {
                     window.location.href = config.redirect;
                 }, 800);
-            }, 700);
+            } catch (err) {
+                showAlert("Unable to reach authentication server. Please ensure the backend is running.", "error");
+            } finally {
+                btnText.style.display = "inline";
+                btnSpinner.style.display = "none";
+                submitBtn.disabled = false;
+            }
         }
 
         function handleForgotPassword(e) {
             e.preventDefault();
-            const email = document.getElementById("email").value.trim();
-            if (email) {
-                showAlert(`Password reset instructions have been sent to ${email}.`, "success");
-            } else {
-                showAlert("Please enter your email address to receive password reset instructions.", "error");
+            const email = document.getElementById("email").value.trim().toLowerCase();
+            const isAdmin = currentRole === "admin";
+            const valid = isAdmin ? isValidOrgEmail(email) : isValidGmail(email);
+            if (!valid) {
+                showAlert(
+                    isAdmin
+                        ? "Please enter a valid organizational .org email address to receive password reset instructions."
+                        : "Please enter a valid Gmail address (@gmail.com) to receive password reset instructions.",
+                    "error"
+                );
                 document.getElementById("email").focus();
+                return;
             }
+            showAlert(`Password reset instructions have been sent to ${email}.`, "success");
         }
 
         let voiceAuthState = "idle"; // "idle" | "listening" | "confirming"

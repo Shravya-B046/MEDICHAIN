@@ -1,0 +1,322 @@
+from datetime import datetime, timedelta, timezone
+import hashlib
+import re
+import secrets
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field, field_validator, model_validator
+from pwdlib import PasswordHash
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.dependencies import get_db
+from app.models.user import User
+
+router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+password_hasher = PasswordHash.recommended()
+bearer_scheme = HTTPBearer(auto_error=False)
+
+# In-memory session store for local/demo clarity; move to Redis/DB/JWT in production
+ACTIVE_SESSIONS: dict[str, dict] = {}
+
+MAX_FAILED_ATTEMPTS = 5
+LOCKOUT_MINUTES = 15
+RESET_TOKEN_MINUTES = 15
+SESSION_TTL_HOURS = 12
+
+
+def ensure_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def normalize_gmail(value: str) -> str:
+    cleaned = (value or "").strip().lower()
+    local_part = cleaned.split("@", 1)[0] if "@" in cleaned else ""
+    if (
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?@gmail\.com", cleaned)
+        or ".." in local_part
+    ):
+        raise ValueError(
+            "Invalid email or password. Please enter a valid Gmail account (@gmail.com) and password."
+        )
+    return cleaned
+
+
+def normalize_org_email(value: str) -> str:
+    cleaned = (value or "").strip().lower()
+    local_part = cleaned.split("@", 1)[0] if "@" in cleaned else ""
+    if (
+        not re.fullmatch(
+            r"[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.org",
+            cleaned,
+        )
+        or ".." in local_part
+    ):
+        raise ValueError(
+            "Invalid email or password. Hospital Admin accounts require a valid organizational .org email address."
+        )
+    return cleaned
+
+
+def validate_strong_password(password: str) -> str:
+    if not password or len(password) < 8:
+        raise ValueError(
+            "Invalid email or password. Password must be at least 8 characters long and include a letter and a number."
+        )
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+        raise ValueError(
+            "Invalid email or password. Password must include at least one letter and one number."
+        )
+    return password
+
+
+def hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=2, max_length=120)
+    role: str = Field(default="Patient")
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, v: str) -> str:
+        return validate_strong_password(v)
+
+    @field_validator("role")
+    @classmethod
+    def check_role(cls, v: str) -> str:
+        allowed = {"Patient", "Doctor", "Hospital Admin"}
+        return v if v in allowed else "Patient"
+
+    @model_validator(mode="after")
+    def check_role_email(self):
+        if self.role == "Hospital Admin":
+            self.email = normalize_org_email(self.email)
+        else:
+            self.email = normalize_gmail(self.email)
+        return self
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+    role: str = Field(default="Patient")
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, v: str) -> str:
+        return validate_strong_password(v)
+
+    @field_validator("role")
+    @classmethod
+    def check_role(cls, v: str) -> str:
+        allowed = {"Patient", "Doctor", "Hospital Admin"}
+        return v if v in allowed else "Patient"
+
+    @model_validator(mode="after")
+    def check_role_email(self):
+        if self.role == "Hospital Admin":
+            self.email = normalize_org_email(self.email)
+        else:
+            self.email = normalize_gmail(self.email)
+        return self
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def check_gmail(cls, v: str) -> str:
+        return normalize_gmail(v)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    token: str = Field(min_length=6, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def check_gmail(cls, v: str) -> str:
+        return normalize_gmail(v)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_password(cls, v: str) -> str:
+        return validate_strong_password(v)
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    if not credentials or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+
+    session = ACTIVE_SESSIONS.get(credentials.credentials)
+    if not session:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+
+    expires_at = ensure_utc(session["expires_at"])
+    if expires_at and datetime.now(timezone.utc) > expires_at:
+        ACTIVE_SESSIONS.pop(credentials.credentials, None)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+
+    user = db.execute(select(User).where(User.id == session["user_id"])).scalar_one_or_none()
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account inactive")
+
+    return user
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
+    existing = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This Gmail address is already registered. Please log in instead.",
+        )
+
+    user = User(
+        email=payload.email,
+        full_name=payload.full_name.strip(),
+        role=payload.role,
+        password_hash=password_hasher.hash(payload.password),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    return {
+        "message": "Account created successfully. Please log in with your Gmail and password.",
+        "user": {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role},
+    }
+
+
+@router.post("/login")
+def login_user(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    user = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
+
+    if not user or user.role != payload.role:
+        print(f"[AUTH DEBUG] Login failed: '{payload.email}' is NOT registered for role '{payload.role}'.")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Email or Password",
+        )
+
+    locked_until = ensure_utc(user.locked_until)
+    if locked_until and now < locked_until:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please try again later.",
+        )
+
+    if not password_hasher.verify(payload.password, user.password_hash):
+        print(f"[AUTH DEBUG] Login failed: Password mismatch for '{payload.email}'.")
+        user.failed_login_attempts += 1
+        if user.failed_login_attempts >= MAX_FAILED_ATTEMPTS:
+            user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+            user.failed_login_attempts = 0
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Email or Password",
+        )
+
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    db.commit()
+
+    token = secrets.token_urlsafe(32)
+    ACTIVE_SESSIONS[token] = {
+        "user_id": user.id,
+        "expires_at": now + timedelta(hours=SESSION_TTL_HOURS),
+        "ip": request.client.host if request.client else "unknown",
+    }
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "role": user.role,
+        },
+    }
+
+
+@router.post("/forgot-password")
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
+
+    response_msg = "If this Gmail is registered, a verification code has been sent."
+    if not user:
+        return {"message": response_msg}
+
+    raw_code = f"{secrets.randbelow(1000000):06d}"
+    user.reset_token_hash = hash_token(raw_code)
+    user.reset_token_expires_at = datetime.now(timezone.utc) + timedelta(minutes=RESET_TOKEN_MINUTES)
+    db.commit()
+
+    # TODO: Wire SMTP / email sender here in production; check backend console in dev mode.
+    print(f"[DEV ONLY] Password reset verification code for {user.email}: {raw_code}")
+
+    return {"message": response_msg}
+
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    user = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
+    expires_at = ensure_utc(user.reset_token_expires_at) if user else None
+
+    if (
+        not user
+        or not user.reset_token_hash
+        or not expires_at
+        or now > expires_at
+        or hash_token(payload.token.strip()) != user.reset_token_hash
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code",
+        )
+
+    user.password_hash = password_hasher.hash(payload.new_password)
+    user.reset_token_hash = None
+    user.reset_token_expires_at = None
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    db.commit()
+
+    return {"message": "Password updated successfully. You can now log in with your new password."}
+
+
+@router.get("/me")
+def get_me(current_user: User = Depends(get_current_user)):
+    return {
+        "id": current_user.id,
+        "email": current_user.email,
+        "full_name": current_user.full_name,
+        "role": current_user.role,
+    }
+
+
+@router.post("/logout")
+def logout_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    current_user: User = Depends(get_current_user),
+):
+    if credentials:
+        ACTIVE_SESSIONS.pop(credentials.credentials, None)
+    return {"message": "Logged out successfully", "user_id": current_user.id}
