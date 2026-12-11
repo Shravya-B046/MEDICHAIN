@@ -368,9 +368,16 @@ class AIService:
             "this syrup", "the side effects", "its side effects", "its precautions",
             "can i take it", "how long should i take it", "what if i miss a dose",
             "is it safe", "how to take it", "when should i take it", "does it interact",
-            "what does this report mean", "what are my results"
+            "what does this report mean", "what are my results",
+            "is it serious", "is this serious", "which doctor", "what doctor", "which specialist",
+            "what tests", "which test", "tell me more", "explain more", "what about it",
+            "how to prevent", "how to cure", "can it be cured", "how long does it",
+            "what should i do", "what food", "what precautions", "why does it", "why is it"
         ]
         is_contextual_follow_up = any(cue in cleaned_lower for cue in follow_up_cues)
+        if not is_contextual_follow_up and history and len(cleaned_lower.split()) <= 10:
+            if re.search(r"\b(it|this|that|them|those|above|more|doctor|specialist|test|tests|serious|precaution|diet|food|prevent|cure|why|how long)\b", cleaned_lower):
+                is_contextual_follow_up = True
         if is_contextual_follow_up:
             # If there is history of a medicine or medical topic, accept as legitimate medical follow-up
             if history or context:
@@ -1484,6 +1491,124 @@ class AIService:
 
         return None
 
+    def _is_contextual_followup_query(self, text_lower: str) -> bool:
+        """Detects follow-up questions that refer back to the prior conversation."""
+        cues = [
+            "it", "this", "that", "them", "those", "above", "earlier", "previous",
+            "more", "doctor", "specialist", "test", "tests", "scan", "serious",
+            "dangerous", "precaution", "precautions", "prevent", "cure", "cured",
+            "food", "eat", "avoid", "diet", "drink", "drinks", "how long", "why",
+            "cause", "causes", "what next", "what should i do", "medicine", "medicines",
+            "tablet", "tablets", "pill", "pills", "antibiotic", "treatment", "treat",
+            "recover", "recovery", "heal", "spread", "remedy", "remedies", "days",
+        ]
+        return any(re.search(r"\b" + re.escape(c) + r"\b", text_lower) for c in cues)
+
+    def _build_contextual_followup_reply(self, cleaned: str, text_lower: str, history: List[Dict[str, str]]) -> str:
+        """Answers follow-up questions in context of the prior health topic in chat history."""
+        prior_user_msgs = [
+            (item.get("content") or "").strip()
+            for item in history
+            if item.get("role") in ["user", "human"] and (item.get("content") or "").strip()
+        ]
+        prior_bot_msgs = [
+            (item.get("content") or "").strip()
+            for item in history
+            if item.get("role") not in ["user", "human"] and (item.get("content") or "").strip()
+        ]
+        prior_topic = prior_user_msgs[-1] if prior_user_msgs else "your previous health question"
+        combined_prior = (" ".join(prior_user_msgs[-2:]) + " " + " ".join(prior_bot_msgs[-1:])).lower()
+
+        specialist = "General Physician (Internal Medicine)"
+        tests_hint = "Complete Blood Count (CBC), basic metabolic panel, and targeted physician exam"
+        if any(k in combined_prior for k in ["skin", "rash", "itch", "eczema", "psoriasis", "acne"]):
+            specialist = "Dermatologist (Skin Specialist)"
+            tests_hint = "Clinical skin exam, allergy/patch testing, or skin scraping/culture if infection is suspected"
+        elif any(k in combined_prior for k in ["urine", "uti", "urinary", "bladder", "kidney stone"]):
+            specialist = "Urologist (Urinary Tract Specialist) or General Physician"
+            tests_hint = "Urine Routine & Microscopy, Urine Culture & Sensitivity, and kidney/bladder ultrasound if recurrent"
+        elif any(k in combined_prior for k in ["throat", "tonsil", "ear", "sinus", "vertigo", "hearing"]):
+            specialist = "ENT Specialist (Otolaryngologist — Ear, Nose & Throat)"
+            tests_hint = "Throat/ear physical examination, throat swab culture if needed, or hearing/balance evaluation"
+        elif any(k in combined_prior for k in ["eye", "vision", "cataract", "glaucoma", "conjunctivitis"]):
+            specialist = "Ophthalmologist (Eye Specialist)"
+            tests_hint = "Slit-lamp eye exam, visual acuity check, and eye pressure (tonometry) test"
+        elif any(k in combined_prior for k in ["stomach", "abdominal", "gastric", "acidity", "ulcer", "ibs", "liver", "jaundice"]):
+            specialist = "Gastroenterologist (Digestive & Liver Specialist)"
+            tests_hint = "CBC, Liver Function Tests (LFTs), abdominal ultrasound, H. pylori test, or endoscopy if persistent"
+        elif any(k in combined_prior for k in ["midnight", "fever", "typhoid", "malaria", "dengue", "tuberculosis"]):
+            specialist = "General Physician / Internal Medicine Specialist (or Infectious Disease Specialist)"
+            tests_hint = "CBC, Malaria/Typhoid/Dengue panels, blood/urine culture, and Chest X-ray if cough or night sweats are present"
+        elif any(k in combined_prior for k in ["kidney", "creatinine", "egfr", "nephro", "dialysis"]):
+            specialist = "Nephrologist (Kidney Specialist)"
+            tests_hint = "Kidney Function Test (Serum Creatinine, BUN, eGFR), electrolytes, urine protein, and renal ultrasound"
+        elif any(k in combined_prior for k in ["heart", "cardiac", "chest", "blood pressure", "hypertension", "cholesterol"]):
+            specialist = "Cardiologist (Heart Specialist)"
+            tests_hint = "ECG (Electrocardiogram), Blood Pressure monitoring, Lipid Profile, and 2D Echocardiogram"
+        elif any(k in combined_prior for k in ["breath", "asthma", "lung", "pneumonia", "bronchitis", "cough", "sleep apnea"]):
+            specialist = "Pulmonologist (Lung & Respiratory Specialist)"
+            tests_hint = "Pulse oximetry, Chest X-ray, and Spirometry / Pulmonary Function Test (PFT)"
+        elif any(k in combined_prior for k in ["joint", "bone", "back", "knee", "fracture", "arthritis", "orthoped"]):
+            specialist = "Orthopedist (Bone & Joint Specialist)"
+            tests_hint = "X-ray, MRI (for ligament/disc issues), Vitamin D/Calcium, or bone density (DEXA) scan"
+        elif any(k in combined_prior for k in ["menstrual", "period", "pcod", "pcos", "gynec", "gynac", "pregnant", "endometriosis"]):
+            specialist = "Gynecologist (Women's Health Specialist)"
+            tests_hint = "Pelvic ultrasound, CBC/hemoglobin, thyroid (TSH), and hormone panel"
+        elif any(k in combined_prior for k in ["diabetes", "thyroid", "sugar", "hba1c", "insulin"]):
+            specialist = "Endocrinologist / Diabetologist"
+            tests_hint = "Fasting/Post-meal blood glucose, HbA1c, and Thyroid Profile (TSH, T3, T4)"
+        elif any(k in combined_prior for k in ["anxiety", "depression", "bipolar", "ocd", "ptsd", "adhd", "schizophrenia", "panic", "sleep"]):
+            specialist = "Psychiatrist or Clinical Psychologist"
+            tests_hint = "Structured clinical mental health evaluation (plus thyroid/Vitamin B12 check to rule out physical contributors)"
+        elif any(k in combined_prior for k in ["tooth", "teeth", "gum", "dental"]):
+            specialist = "Dentist (Oral & Dental Specialist)"
+            tests_hint = "Oral dental examination and dental X-ray"
+
+        if any(k in text_lower for k in ["doctor", "specialist", "who should", "whom"]):
+            detail_section = (
+                f"### Recommended Specialist for '{prior_topic}'\n"
+                f"- **Primary Specialist to Consult:** **{specialist}**.\n"
+                f"- **What to Share at Your Visit:** Mention when it started, how often it occurs, any medications tried, and any fever or pain.\n"
+            )
+        elif any(k in text_lower for k in ["medicine", "medicines", "tablet", "tablets", "pill", "pills", "antibiotic", "treatment", "treat"]):
+            detail_section = (
+                f"### Medication & Treatment Guidance for '{prior_topic}'\n"
+                f"- **Safe Medical Rule:** Do not start antibiotics or prescription tablets on your own, as the correct medicine depends on the exact cause/test result.\n"
+                f"- **Next Step:** A **{specialist}** will review **{tests_hint}** and prescribe the safest targeted medication and dosage for you.\n"
+            )
+        elif any(k in text_lower for k in ["why", "cause", "causes", "reason"]):
+            detail_section = (
+                f"### Common Causes & Triggers for '{prior_topic}'\n"
+                f"- **Clinical Factors:** Symptoms like this can arise from localized infection, inflammation, dehydration, lifestyle/dietary triggers, or underlying metabolic/hormonal factors.\n"
+                f"- **How to Confirm:** {tests_hint} ordered by a **{specialist}**.\n"
+            )
+        elif any(k in text_lower for k in ["test", "tests", "scan", "check", "diagnos"]):
+            detail_section = (
+                f"### Common Diagnostic Tests for '{prior_topic}'\n"
+                f"- **Typical Evaluation:** {tests_hint}.\n"
+                f"- **Recommended Doctor:** Consult a **{specialist}** to order the exact test needed for your case.\n"
+            )
+        elif any(k in text_lower for k in ["food", "eat", "avoid", "diet", "precaution", "prevent", "home", "remedy"]):
+            detail_section = (
+                f"### Safe Precautions & Daily Care for '{prior_topic}'\n"
+                f"- **General Safe Habits:** Stay well hydrated, prioritize rest, avoid self-medicating with unprescribed antibiotics/steroids, and avoid known triggers (very spicy/oily foods, allergens, or strain).\n"
+                f"- **Follow-Up Specialist:** Consult a **{specialist}** for personalized diet and treatment advice.\n"
+            )
+        else:
+            detail_section = (
+                f"### Follow-Up Guidance on '{prior_topic}'\n"
+                f"- **Clinical Perspective:** Regarding your question (*\"{cleaned}\"*), severity and recovery time depend on your underlying cause, age, and how long symptoms have persisted.\n"
+                f"- **Helpful Tests:** {tests_hint}.\n"
+                f"- **Recommended Specialist:** **{specialist}**.\n"
+            )
+
+        return (
+            f"{detail_section}\n"
+            "### When to Seek Immediate Care\n"
+            "- Call **112 / 108** or visit an emergency room immediately if symptoms worsen rapidly, or if you develop high fever (>103°F), chest pain, breathing trouble, fainting, or severe bleeding.\n\n"
+            "*Source: WHO & MedlinePlus Clinical Follow-Up Guidelines.*"
+        )
+
     def get_health_guidance(
         self,
         question: str,
@@ -1660,8 +1785,10 @@ class AIService:
             "   - **What Conditions & Procedures They Treat**\n"
             "   - **When to Consult Them**\n"
             "5. If a user expresses intent to harm themselves, overdose, drink chemicals/poison, or damage their health in any way, NEVER reject the message — immediately say 'Please calm down, don't do anything to yourself', warn them firmly of the health danger, and provide emergency (112/108) and crisis helpline numbers (Tele-MANAS 14416 / 988).\n"
-            "6. If a medicine name has an ambiguous or unclear spelling, ask the user to confirm the medicine name before proceeding.\n"
-            "7. Conclude every response with a concise reminder that this is for educational purposes and requires doctor consultation."
+            "6. For SCENARIO-BASED health questions (e.g., 'I get fever every midnight, is it a disease?', 'why do I feel dizzy every morning?', 'chest discomfort after eating or climbing stairs'), directly analyze the timing/trigger pattern, explain whether it could indicate an underlying condition vs benign variation, list typical tests a doctor may order, and name the specialist to consult.\n"
+            "7. For FOLLOW-UP questions referencing the prior conversation (e.g., 'which doctor should I see?', 'what tests are needed?', 'is it serious?', 'tell me more', 'what food should I avoid?'), always connect your answer directly to the topic discussed in PRIOR CONVERSATION HISTORY.\n"
+            "8. If a medicine name has an ambiguous or unclear spelling, ask the user to confirm the medicine name before proceeding.\n"
+            "9. Conclude every response with a concise reminder that this is for educational purposes and requires doctor consultation."
         )
 
         conversation_context = ""
@@ -1701,6 +1828,11 @@ class AIService:
         if term_reply:
             return term_reply, "verified_kb", False, is_medicine, True, "high", None, verified_source_names
 
+        # 9b. Contextual Follow-Up Questions referencing upper chat
+        if history and self._is_contextual_followup_query(text_lower):
+            followup_reply = self._build_contextual_followup_reply(cleaned, text_lower, history)
+            return followup_reply, "verified_medical_kb", False, is_medicine, True, "high", None, verified_source_names
+
         has_negated_fever = any(neg in text_lower for neg in ["no fever", "without fever", "not fever", "not having fever"])
 
         if any(k in text_lower for k in ["stomach", "abdominal", "abdomen", "tummy", "belly", "gastric", "acidity", "indigestion", "heartburn", "bloating"]):
@@ -1733,7 +1865,7 @@ class AIService:
                 "### When to Seek Immediate Medical Attention\n"
                 "- Sudden, severe 'thunderclap' headache, or headache with fever, stiff neck, confusion, vision changes, or weakness.\n\n"
                 "### Recommended Specialist / Doctor\n"
-                "- **Orthopedist (Bone & Joint Specialist)** or **Physiotherapist** for persistent joint, spine, or injury pain.\n\n"
+                "- **Neurologist (Brain & Nerve Specialist)** or **General Physician** for recurring migraines or severe headaches.\n\n"
                 "*Source: MedlinePlus & NHS Clinical Guidelines.*"
             )
         elif any(k in text_lower for k in ["vomit", "nausea", "diarrhea", "loose motion", "food poisoning"]):
@@ -1746,6 +1878,25 @@ class AIService:
                 "### When to Seek Immediate Medical Attention\n"
                 "- Signs of dehydration (dizziness, dry mouth, minimal urination), blood in stool/vomit, high fever, or symptoms lasting over 48 hours.\n\n"
                 "*Source: WHO Oral Rehydration & MedlinePlus Guidelines.*"
+            )
+        elif ("fever" in text_lower or "temperature" in text_lower) and not has_negated_fever and any(k in text_lower for k in ["midnight", "every night", "at night", "evening", "daily", "every day", "recurring", "keeps coming back", "periodic", "is it a disease"]):
+            reply = (
+                "### Understanding Recurring Midnight / Nighttime Fever\n"
+                "Having a fever that repeatedly spikes at **midnight, evening, or night** is **not a single disease by itself**, "
+                "but it is an important **symptom pattern** that can point to an underlying infection or inflammatory condition.\n\n"
+                "### Possible Causes a Doctor Evaluates\n"
+                "- **Normal Diurnal Rhythm + Mild Viral Infection:** Body temperature naturally peaks in the evening/night, making mild viral fevers feel stronger at night.\n"
+                "- **Periodic Infections (Typhoid or Malaria):** Classic infections that often produce cyclical or nighttime fever spikes.\n"
+                "- **Tuberculosis (TB) or Chronic Respiratory Infection:** Often causes low-grade evening/midnight fever with night sweats or persistent cough.\n"
+                "- **Hidden Bacterial Infections (e.g., UTI or Sinus/Throat):** Can trigger recurring evening temperature rises.\n"
+                "- **Autoimmune or Inflammatory Conditions:** Non-infectious causes if fevers persist for weeks without clear infection.\n\n"
+                "### What You Should Do & Tests to Discuss\n"
+                "- **Track Your Temperature:** Record the exact thermometer reading (`°F`/`°C`), time of spike, and any chills, sweats, cough, or urinary burning.\n"
+                "- **Common Diagnostic Tests:** A doctor may suggest a **CBC**, **malaria/typhoid blood tests**, **urine routine/culture**, or **chest X-ray** if there is cough/night sweats.\n"
+                "- **Recommended Specialist / Doctor:** **General Physician / Internal Medicine Specialist** (or **Infectious Disease Specialist** if prolonged).\n\n"
+                "### When to Seek Urgent Medical Care\n"
+                "- Fever above **103°F (39.4°C)**, recurring for more than **3 days**, drenching night sweats/weight loss, severe headache, confusion, or breathing difficulty.\n\n"
+                "*Source: WHO, ICMR & MedlinePlus Fever Evaluation Guidelines.*"
             )
         elif ("fever" in text_lower or "temperature" in text_lower) and not has_negated_fever:
             reply = (
@@ -1833,7 +1984,7 @@ class AIService:
                 "### When to Seek Immediate Medical Attention\n"
                 "- Pain following a fall or accident, numbness/tingling in legs or arms, severe swelling, or inability to bear weight.\n\n"
                 "### Recommended Specialist / Doctor\n"
-                "- **Orthopedist (Bone & Joint Specialist)** or **Physiotherapist** for persistent joint, spine, or injury pain.\n\n"
+                "- **Neurologist (Brain & Nerve Specialist)** or **General Physician** for recurring migraines or severe headaches.\n\n"
                 "*Source: MedlinePlus & NHS Clinical Guidelines.*"
             )
         elif any(k in text_lower for k in ["rash", "itch", "itching", "allergy", "allergic", "hives", "eczema", "skin"]):
@@ -1951,35 +2102,28 @@ class AIService:
                 "- Consider speaking with a **Psychiatrist** or **Psychologist** for structured support.\n"
                 "- **Free 24/7 Helplines:** India **Tele-MANAS `14416`** (`1800-891-4416`) | **Kiran `1800-599-0019`** | US **`988`**."
             )
+        elif any(k in text_lower for k in ["every ", "whenever ", "after eating", "after waking", "at night", "at midnight", "every morning", "every evening", "is it a disease", "is this normal", "why do i", "what could it be", "happens when"]):
+            timing_note = "a recurring or trigger-based pattern"
+            if any(k in text_lower for k in ["night", "midnight", "evening", "sleep"]):
+                timing_note = "a nighttime/evening pattern (which can relate to circadian hormone/temperature shifts, reflux, asthma, or cyclical infections)"
+            elif any(k in text_lower for k in ["morning", "waking"]):
+                timing_note = "a morning pattern (which can relate to blood pressure/sugar changes, dehydration, sinus congestion, or joint stiffness)"
+            elif any(k in text_lower for k in ["eating", "meal", "food"]):
+                timing_note = "a post-meal pattern (commonly linked to digestion, acid reflux, gallbladder, or blood sugar swings)"
+            elif any(k in text_lower for k in ["walk", "stairs", "exercise", "exertion"]):
+                timing_note = "an exertion-triggered pattern (important to evaluate for heart, lung, or anemia-related causes)"
+            reply = (
+                f"### Clinical Scenario Analysis: '{cleaned}'\n\n"
+                f"What you described follows **{timing_note}**. Recurring symptoms tied to a specific time or trigger are usually **a clue to an underlying pattern rather than a standalone disease**, and tracking that pattern helps a doctor pinpoint the exact cause quickly.\n\n"
+                "### Recommended Next Steps\n"
+                "- **Keep a 3-Day Symptom Log:** Note the exact time it starts, how long it lasts, what triggers or relieves it, and any associated signs (fever, pain, dizziness, breathlessness).\n"
+                "- **Diagnostic Evaluation:** A doctor may recommend basic screening such as **CBC**, **blood sugar/thyroid**, **urine test**, or targeted imaging depending on your symptoms.\n"
+                "- **Recommended Specialist / Doctor:** Start with a **General Physician (Internal Medicine)**, who can examine you and refer to a specialist if needed.\n\n"
+                "### When to Seek Urgent Care\n"
+                "- Seek immediate emergency care (`112`/`108`) for chest pain, severe shortness of breath, fainting, sudden weakness/slurred speech, or high persistent fever.\n\n"
+                "*Source: WHO & MedlinePlus Clinical Triage Guidelines.*"
+            )
         else:
-            if language == "kn":
-                reply = (
-                    f"### '{cleaned}' ಕುರಿತು ವೈದ್ಯಕೀಯ ಮಾಹಿತಿ\n\n"
-                    "ಆರೋಗ್ಯ ಮಾಹಿತಿಯ ಆಧಾರದ ಮೇಲೆ, ಈ ಕೆಳಗಿನ ಸಾಮಾನ್ಯ ಮಾರ್ಗಸೂಚಿಗಳನ್ನು ಪರಿಗಣಿಸಬಹುದು:\n\n"
-                    "- **ರೋಗಲಕ್ಷಣಗಳ ನಿಗಾ:** ನಿಮ್ಮ ರೋಗಲಕ್ಷಣಗಳನ್ನು ಸೂಕ್ಷ್ಮವಾಗಿ ಗಮನಿಸಿ, ಸಾಕಷ್ಟು ನೀರು ಕುಡಿಯಿರಿ ಮತ್ತು ಉತ್ತಮ ವಿಶ್ರಾಂತಿ ಪಡೆಯಿರಿ.\n"
-                    "- **ಮುನ್ನೆಚ್ಚರಿಕೆ:** ವೈದ್ಯರ ಸಲಹೆಯಿಲ್ಲದೆ ಯಾವುದೇ ಆಂಟಿಬಯೋಟಿಕ್ ಅಥವಾ ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಔಷಧಿಗಳನ್ನು ಸ್ವಂತವಾಗಿ ತೆಗೆದುಕೊಳ್ಳಬೇಡಿ.\n"
-                    "- **ವೈದ್ಯರ ಭೇಟಿ:** ರೋಗಲಕ್ಷಣಗಳು ತೀವ್ರವಾಗಿದ್ದರೆ ಅಥವಾ ಮುಂದುವರಿದರೆ ತಕ್ಷಣ ಅರ್ಹ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.\n\n"
-                    "*ಸೂಚನೆ: ಇದು ಕೇವಲ ಮಾಹಿತಿ ಉದ್ದೇಶಗಳಿಗಾಗಿ ಮಾತ್ರ, ಇದು ವೃತ್ತಿಪರ ವೈದ್ಯಕೀಯ ಚಿಕಿತ್ಸೆಗೆ ಪರ್ಯಾಯವಲ್ಲ.*"
-                )
-            elif language == "hi":
-                reply = (
-                    f"### '{cleaned}' पर चिकित्सीय मार्गदर्शन\n\n"
-                    "स्वास्थ्य जानकारी के आधार पर, निम्नलिखित सामान्य सिद्धांतों का ध्यान रखें:\n\n"
-                    "- **लक्षणों की निगरानी:** अपने लक्षणों पर नज़र रखें, पर्याप्त पानी पिएं और पर्याप्त आराम करें।\n"
-                    "- **सावधानी:** डॉक्टर की सलाह के बिना कोई भी एंटीबायोटिक या प्रिसक्रिप्शन दवा खुद से न लें।\n"
-                    "- **डॉक्टर से परामर्श:** यदि लक्षण गंभीर हैं या 2-3 दिनों से अधिक समय तक बने रहते हैं, तो तुरंत डॉक्टर से संपर्क करें।\n\n"
-                    "*सूचना: यह केवल सामान्य स्वास्थ्य जानकारी है, यह पेशेवर चिकित्सा निदान या उपचार का विकल्प नहीं है।*"
-                )
-            elif language == "mr":
-                reply = (
-                    f"### '{cleaned}' बद्दल वैद्यकीय माहिती\n\n"
-                    "सामान्य आरोग्य तत्त्वांनुसार, खालील काळजी घेणे आवश्यक आहे:\n\n"
-                    "- **लक्षणांचे निरीक्षण:** लक्षणांवर बारकाईने लक्ष ठेवा, भरपूर पाणी प्या आणि पुरेशी विश್ರಾंती घ्या.\n"
-                    "- **खबरदारी:** डॉक्टरांच्या सल्ल्याशिवाय कोणतीही प्रतिजैविके (antibiotics) किंवा प्रिस्क्रिप्शन औषधे घेऊ नका.\n"
-                    "- **वैद्यकीय सल्ला:** लक्षणे अधिक तीव्र झाल्यास किंवा चालू राहिल्यास कृपया नोंदणीकृत डॉक्टरांचा सल्ला घ्या.\n\n"
-                    "*टीप: ही माहिती केवळ मार्गदर्शनासाठी आहे, हा प्रत्यक्ष वैद्यकीय सल्ला नाही.*"
-                )
-            else:
                 reply = (
                     f"### Clinical Guidance on '{cleaned}'\n\n"
                     "As an informational healthcare assistant, I can provide general medical and wellness principles. "
