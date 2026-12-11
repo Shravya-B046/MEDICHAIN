@@ -383,7 +383,7 @@
         var key = pageKey || getCurrentPageKey();
         var descriptions = {
             dashboard: "The 3 core features here are AI Health Assistant, Emergency Coordination, and AI Preliminary Report Analysis.",
-            assistant: "Here you have AI Health Assistant chat, quick health topics, voice input, medicine scan, language selector, and Speak Out Loud.",
+            assistant: "Press Spacebar anytime and speak your health or medicine question directly to chat with the AI Health Assistant. At the bottom of the screen, you can also click the message text box to type and press Enter, click the plus Add File button on the bottom left of the box to upload a medicine image or report, click the Microphone button to dictate, or click Send. You can also say Speak Out Loud or Clear Chat.",
             resources: "Here you have bed availability, ICU beds, doctors on duty, ambulances, search and category filter, and the resource details table.",
             emergency: "Here you can select Emergency Type or Other, set location using GPS or voice, choose a nearby hospital, and send your emergency request to the Admin Dispatch Portal.",
             dispatch: "Here you have Emergency Dispatch Overview and the Emergency Response Dispatch Queue to dispatch ambulances and resolve cases.",
@@ -434,8 +434,10 @@
         var btnListText = clickables.length
             ? (" Clickable buttons on screen right now include: " + clickables.join(", ") + ".")
             : "";
-        return "You are on the " + tabLabel + " screen. " + desc + btnListText +
-            " Press Spacebar anytime and say Click followed by any button name.";
+        var extraGuide = key === "assistant"
+            ? " To chat by voice, press Spacebar anywhere on the page and speak your health question directly, or say Upload to attach a medicine photo or report. Say Click followed by any button name to press it."
+            : " Press Spacebar anytime and say Click followed by any button name.";
+        return "You are on the " + tabLabel + " screen. " + desc + btnListText + extraGuide;
     }
 
     function tryClickElementByVoice(rawText) {
@@ -586,7 +588,7 @@
                 }
                 parts.push(lastMsg.innerText);
             } else {
-                parts.push("No assistant messages yet. Press Spacebar to ask a health question.");
+                parts.push("No assistant messages yet. Press Spacebar and speak your health question directly to chat, or click the message box at the bottom.");
             }
         } else if (key === "admin") {
             var tableRows = document.querySelectorAll("#hospitalTableBody tr, table tbody tr");
@@ -687,7 +689,7 @@
         }
         if (key === "assistant") {
             var msgs = document.querySelectorAll("#chatMessages .bot-message");
-            var prefix = "You are in the AI Health Assistant. There are " + msgs.length + " assistant replies on screen. You can ask any health question, upload a medicine photo, or say any tab name to navigate. ";
+            var prefix = "You are in the AI Health Assistant. There are " + msgs.length + " assistant replies on screen. Press Spacebar anytime and speak your health question directly to chat, click the plus Add File button at the bottom left of the message box to attach a medicine photo or report, click the Microphone or Send button at the bottom right, or say Speak Out Loud. ";
             var last = msgs.length ? msgs[msgs.length - 1] : null;
             var btn = last ? last.querySelector(".speak-aloud-btn") : null;
             var extra = (btn && btn.dataset.speechText) ? ("Latest response: " + btn.dataset.speechText) : "";
@@ -744,11 +746,11 @@
             return true;
         }
 
-        // 5. Screen Guide / "What is on this screen" / "What to click" / "Where to click" / Page Summary
-        if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there|happening|going\s*on)|what\s+does\s+this\s+page\s+do|what\s+can\s+i\s+(do|click)|what\s+to\s+click|where\s+(to|should\s+i)\s+click|tell\s+me\s+what\s*(all\s*)?(is\s+here|to\s+click)|explain\s+this\s+(page|screen)|guide\s+me|voice\s+guide|what\s+is\s+medichain)\b/.test(lower) ||
+        // 5. Screen Guide / "What is on this screen" / "What to click" / "Where to click" / "How to chat" / Page Summary
+        if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there|happening|going\s*on)|what\s+does\s+this\s+page\s+do|what\s+can\s+i\s+(do|click|say|ask)|what\s+to\s+(click|do|press)|where\s+(to|should\s+i)\s+(click|type|chat|speak|press)|how\s+(do\s+i|can\s+i|to)\s+(chat|talk|ask|type|speak|use(\s+the)?\s+(assistant|ai|chat)|send\s+a?\s*message)|tell\s+me\s+what\s*(all\s*)?(is\s+here|to\s+click|to\s+do)|explain\s+this\s+(page|screen)|guide\s+me|voice\s+guide|what\s+is\s+medichain)\b/.test(lower) ||
             /^(read|read page|read summary|read screen|read report|read result|summary|status|repeat|read again|guide)$/.test(lower)) {
             playTone("nav");
-            if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there)|what\s+can\s+i\s+click|what\s+to\s+click|where\s+(to|should\s+i)\s+click|tell\s+me\s+what|guide|buttons)\b/.test(lower)) {
+            if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there)|what\s+can\s+i\s+(click|do|ask)|what\s+to\s+(click|do|press)|where\s+(to|should\s+i)\s+(click|type|chat|speak|press)|how\s+(do\s+i|can\s+i|to)\s+(chat|talk|ask|type|speak|use|send)|tell\s+me\s+what|guide|buttons)\b/.test(lower)) {
                 speakText(buildLiveScreenGuide());
             } else {
                 explainWhatIsHappening();
@@ -816,7 +818,13 @@
             }
             if (navTarget.url.indexOf(currentKey) === 0 && !options.allowSamePageNotice) {
                 playTone("nav");
-                speakText("You are already in the " + navTarget.label + " tab. " + (currentKey === "reports" ? "Press Spacebar and say Click Choose File to open File Explorer, or say Click Analyze Report, or What is on this screen." : ""), {
+                var samePageHint = "";
+                if (currentKey === "reports") {
+                    samePageHint = "Press Spacebar and say Click Choose File to open File Explorer, or say Click Analyze Report, or What is on this screen.";
+                } else if (currentKey === "assistant") {
+                    samePageHint = "Press Spacebar anytime and speak your health question directly to chat with the AI Health Assistant, or say Upload to attach a medicine photo or report, or click the text box at the bottom and press Enter or Send.";
+                }
+                speakText("You are already in the " + navTarget.label + " tab. " + samePageHint, {
                     onDone: function () { }
                 });
                 return { handled: true, message: "📍 You are already in the " + navTarget.label + " tab." };
@@ -1576,9 +1584,11 @@
                         var lbl = document.querySelector('label[for="' + el.id + '"]');
                         if (lbl) label = cleanSpeechText(lbl.innerText);
                     }
-                    if (label) {
-                        if (tag === "BUTTON") label += " button. Press Spacebar to use the voice assistant.";
-                        else if (tag === "A") label = "Link: " + label + ". Press Spacebar and say " + label + " to open.";
+                    if (el.id === "userInput") {
+                        label = "Message input box to chat with AI Health Assistant. Type your health question and press Enter, or Tab away and press Spacebar to ask by voice.";
+                    } else if (label) {
+                        if (tag === "BUTTON") label += " button. Press Enter to click it, or press Spacebar after leaving the button to use voice commands.";
+                        else if (tag === "A") label = "Link: " + label + ". Press Enter to open, or press Spacebar to use voice commands.";
                     }
                 }
                 if (label) {
@@ -1756,6 +1766,21 @@
         applyVisualClasses();
         enhanceSemantics();
         injectAccessibilityToolbar();
+        if (isAccessibleMode() && getCurrentPageKey() === "assistant") {
+            var firstBotMsg = document.querySelector("#chatMessages .bot-message");
+            if (firstBotMsg && !document.getElementById("a11yAssistantGuideNote")) {
+                var guideNote = document.createElement("div");
+                guideNote.id = "a11yAssistantGuideNote";
+                guideNote.style.cssText = "margin-top:10px;padding:10px 12px;border-radius:8px;background:#fef9c3;border:1.5px solid #facc15;color:#1e293b;font-size:13px;font-weight:600;";
+                guideNote.textContent = "🎙️ Voice Guide: Press SPACEBAR anytime and speak your health question to chat with the AI Assistant. You can also click the bottom-left '+' Add File button, Microphone, or Send at the bottom.";
+                var speakContainer = firstBotMsg.querySelector(".speak-aloud-container");
+                if (speakContainer) {
+                    firstBotMsg.insertBefore(guideNote, speakContainer);
+                } else {
+                    firstBotMsg.appendChild(guideNote);
+                }
+            }
+        }
         attachAutoObservers();
         attachGlobalKeyboardShortcuts();
         handlePendingCrossTabVoiceQuery();
