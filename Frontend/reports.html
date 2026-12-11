@@ -80,7 +80,7 @@
                 <br>
 
                 <input type="file" id="reportFile" accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Choose medical report file. Press Spacebar for voice assistant, S for Sample Medical Reports, F for computer folder, or Enter for File Explorer."
+                    aria-label="Choose medical report file. Press Spacebar for voice assistant, F for computer folder, or Enter for File Explorer options."
                     onfocus="announceChooseFileFocus()"
                     onclick="return handleChooseFileClick(event)"
                     onchange="handleReportFileSelect(this)">
@@ -97,11 +97,6 @@
                         style="background: #0f766e;"
                         aria-label="Open Windows Folder Picker to load reports into MEDICHAIN voice browser (Shortcut F)">
                         📁 Browse Reports Folder (F)
-                    </button>
-                    <button type="button" id="sampleReportsBtn" onclick="loadSampleVoiceReportFolder()"
-                        style="background: #24338F;"
-                        aria-label="Load Sample Medical Reports inside MEDICHAIN voice browser without Windows dialog (Shortcut S)">
-                        🏥 Sample Reports Folder (S)
                     </button>
                     <button type="button" id="reconnectExplorerBtn" onclick="reconnectSavedReportsFolder()"
                         style="display: none; background: #0284c7;"
@@ -187,7 +182,7 @@
         }
 
         function announceChooseFileFocus() {
-            speakReportMsg("Choose File button focused. Press Spacebar to use Voice Assistant, press S to open Sample Medical Reports inside MEDICHAIN, press F to link a computer folder, or press Enter for Windows File Explorer.");
+            speakReportMsg("Choose File button focused. Press Spacebar to use Voice Assistant, press F to link a computer folder and browse reports here by voice, or press O or Enter for Windows File Explorer.");
         }
 
         function handleChooseFileClick(event) {
@@ -217,122 +212,14 @@
                     '<div style="font-weight:700;color:#0f4c81;font-size:14px;margin-bottom:6px;">📂 Voice-Guided File Explorer Options</div>' +
                     '<p style="font-size:13px;color:#334155;margin:0 0 10px 0;">Windows File Explorer popups cannot be read by a web browser alone (use <strong>Win + Ctrl + Enter</strong> for Windows Narrator if browsing Windows folders).</p>' +
                     '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                    '<button type="button" onclick="loadSampleVoiceReportFolder()" style="padding:8px 12px;border-radius:7px;border:none;background:#24338F;color:#fff;font-weight:700;cursor:pointer;">🏥 Open Sample Medical Reports (S)</button>' +
                     '<button type="button" onclick="openReportsFileExplorer(true, true)" style="padding:8px 12px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;">📁 Link Computer Folder (F)</button>' +
                     '<button type="button" onclick="openReportsFileExplorer(false, true)" style="padding:8px 12px;border-radius:7px;border:1px solid #0f4c81;background:#fff;color:#0f4c81;font-weight:700;cursor:pointer;">🪟 Windows File Picker (O)</button>' +
                     '</div></div>';
             }
             speakReportMsg(
                 "Windows File Explorer cannot be spoken directly by Chrome unless Windows Narrator is turned on with Windows Control Enter. " +
-                "To browse with MEDICHAIN's voice right now: press S for Sample Medical Reports, press F to link a folder from your computer once, or press O to open Windows File Explorer."
+                "Press F to link a folder from your computer once and browse all folders and reports inside MEDICHAIN by voice, or press O to open Windows File Picker."
             );
-        }
-
-        function buildSampleReportPngFile(fileName, title, lines) {
-            return new Promise(function (resolve) {
-                try {
-                    var canvas = document.createElement("canvas");
-                    canvas.width = 760;
-                    canvas.height = 460;
-                    var ctx = canvas.getContext("2d");
-                    ctx.fillStyle = "#ffffff";
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    ctx.fillStyle = "#0f4c81";
-                    ctx.font = "bold 26px Arial";
-                    ctx.fillText("MEDICHAIN CLINICAL LAB REPORT", 36, 54);
-                    ctx.font = "bold 20px Arial";
-                    ctx.fillStyle = "#1e293b";
-                    ctx.fillText(title, 36, 98);
-                    ctx.font = "18px Arial";
-                    ctx.fillStyle = "#334155";
-                    lines.forEach(function (line, i) {
-                        ctx.fillText(line, 36, 150 + i * 38);
-                    });
-                    canvas.toBlob(function (blob) {
-                        if (blob) {
-                            resolve(new File([blob], fileName, { type: "image/png" }));
-                        } else {
-                            resolve(new File([title + "\n" + lines.join("\n")], fileName, { type: "image/png" }));
-                        }
-                    }, "image/png");
-                } catch (e) {
-                    resolve(new File([title + "\n" + lines.join("\n")], fileName, { type: "image/png" }));
-                }
-            });
-        }
-
-        async function loadSampleVoiceReportFolder() {
-            var cbcFile = await buildSampleReportPngFile(
-                "CBC_Complete_Blood_Count.png",
-                "Complete Blood Count (CBC) - Patient Report",
-                [
-                    "Hemoglobin: 13.8 g/dL (Ref: 12.0 - 16.0 g/dL)",
-                    "White Blood Cell Count (WBC): 7,200 /mcL (Normal)",
-                    "Platelet Count: 245,000 /mcL (Normal)",
-                    "Red Blood Cell Count (RBC): 4.7 million/mcL"
-                ]
-            );
-            var hba1cFile = await buildSampleReportPngFile(
-                "HbA1c_Diabetes_Check.png",
-                "Glycemic & Diabetes Panel",
-                [
-                    "HbA1c: 6.1% (Prediabetes borderline monitoring)",
-                    "Fasting Blood Glucose: 104 mg/dL (Ref: 70 - 99 mg/dL)",
-                    "Post-Meal Glucose: 138 mg/dL"
-                ]
-            );
-            var lipidFile = await buildSampleReportPngFile(
-                "Lipid_Panel_Report.png",
-                "Lipid Profile & Cholesterol Report",
-                [
-                    "Total Cholesterol: 182 mg/dL (Desirable < 200)",
-                    "LDL Cholesterol: 105 mg/dL (Near optimal)",
-                    "HDL Cholesterol: 52 mg/dL (Healthy protective range)",
-                    "Triglycerides: 125 mg/dL (Normal < 150)"
-                ]
-            );
-            var dischargeFile = await buildSampleReportPngFile(
-                "General_Checkup_Vitals.png",
-                "Outpatient Clinical Vitals Summary",
-                [
-                    "Blood Pressure: 122 / 78 mmHg",
-                    "Resting Heart Rate: 74 bpm",
-                    "Oxygen Saturation (SpO2): 98% on room air",
-                    "Status: Stable routine health checkup"
-                ]
-            );
-
-            var rootNode = {
-                name: "Sample Medical Reports",
-                virtualChildren: [
-                    {
-                        kind: "directory",
-                        name: "Blood Tests",
-                        virtualChildren: [
-                            { kind: "file", name: cbcFile.name, file: cbcFile, sizeKb: (cbcFile.size / 1024).toFixed(1) },
-                            { kind: "file", name: hba1cFile.name, file: hba1cFile, sizeKb: (hba1cFile.size / 1024).toFixed(1) }
-                        ]
-                    },
-                    {
-                        kind: "directory",
-                        name: "Heart & Lipid",
-                        virtualChildren: [
-                            { kind: "file", name: lipidFile.name, file: lipidFile, sizeKb: (lipidFile.size / 1024).toFixed(1) }
-                        ]
-                    },
-                    { kind: "file", name: dischargeFile.name, file: dischargeFile, sizeKb: (dischargeFile.size / 1024).toFixed(1) }
-                ]
-            };
-
-            _voiceReportsList = [
-                { name: cbcFile.name, file: cbcFile, handle: null },
-                { name: hba1cFile.name, file: hba1cFile, handle: null },
-                { name: lipidFile.name, file: lipidFile, handle: null },
-                { name: dischargeFile.name, file: dischargeFile, handle: null }
-            ];
-            _virtualRootNode = rootNode;
-            _dirStack = [rootNode];
-            await openExplorerFolderNode(rootNode, false);
         }
 
         function formatCleanVoiceName(name) {
@@ -967,7 +854,6 @@
 
         window.openReportsFileExplorer = openReportsFileExplorer;
         window.reconnectSavedReportsFolder = reconnectSavedReportsFolder;
-        window.loadSampleVoiceReportFolder = loadSampleVoiceReportFolder;
         window.openAccessibleChooseFileGuide = openAccessibleChooseFileGuide;
         window.handleChooseFileClick = handleChooseFileClick;
         window.announceChooseFileFocus = announceChooseFileFocus;

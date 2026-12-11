@@ -374,7 +374,7 @@
             assistant: "Here you have AI Health Assistant chat, quick health topics, voice input, medicine scan, language selector, and Speak Out Loud.",
             resources: "Here you have bed availability, ICU beds, doctors on duty, ambulances, search and category filter, and the resource details table.",
             emergency: "Here you have Emergency Overview counts, the emergency request form, and dispatch status filter tabs.",
-            reports: "Here you have Upload Medical Report, Browse Reports Folder, Sample Reports Folder, Analyze Report, and Preliminary Analysis. Press S for Sample Medical Reports inside MEDICHAIN, F to pick a folder from your computer, or O for a file. Once loaded, say Where am I, Next, Previous, Open, Go back, or Select followed by a report name.",
+            reports: "Here you have Upload Medical Report, Browse Reports Folder, Analyze Report, and Preliminary Analysis. Press F for a reports folder, O for a file, or press Spacebar and say Open File Explorer. Once loaded, say Where am I, Next, Previous, Open, Go back, or Select followed by a report name.",
             admin: "Here you have Platform Overview, Hospital Management registration form, and registered hospitals list."
         };
         return descriptions[key] || "Press Spacebar to give a voice command or open another tab.";
@@ -724,13 +724,6 @@
                     if (typeof global.describeExplorerLocation === "function") {
                         playTone("nav");
                         global.describeExplorerLocation();
-                        return;
-                    }
-                }
-                if (/\b(sample\s*(reports?|folder|files?)|load\s+sample|demo\s+reports?)\b/.test(lower)) {
-                    if (typeof global.loadSampleVoiceReportFolder === "function") {
-                        playTone("success");
-                        global.loadSampleVoiceReportFolder();
                         return;
                     }
                 }
@@ -1212,13 +1205,6 @@
                     e.preventDefault();
                     if (typeof global.reconnectSavedReportsFolder === "function") {
                         global.reconnectSavedReportsFolder();
-                    }
-                    return;
-                }
-                if (e.code === "KeyS") {
-                    e.preventDefault();
-                    if (typeof global.loadSampleVoiceReportFolder === "function") {
-                        global.loadSampleVoiceReportFolder();
                     }
                     return;
                 }
