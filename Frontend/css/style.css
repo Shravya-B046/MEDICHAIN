@@ -1847,3 +1847,294 @@ body {
 .newly-added-case {
     animation: highlightNewCase 3.5s ease-out;
 }
+
+/* ==========================================================================
+   ACCESSIBILITY PACKAGE (Visually Impaired Mode across All Tabs)
+   ========================================================================== */
+
+.a11y-skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 10px;
+    background: #0b1120;
+    color: #facc15;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-weight: 700;
+    z-index: 2000;
+    text-decoration: none;
+}
+
+.a11y-skip-link:focus {
+    left: 16px;
+    outline: 3px solid #facc15;
+}
+
+.a11y-switch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1.5px solid #0e7490;
+    background: #f0f9ff;
+    color: #0e7490;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.a11y-switch-pill:hover {
+    background: #e0f2fe;
+}
+
+.a11y-toolbar,
+.a11y-status-strip {
+    display: none !important;
+}
+
+.a11y-toolbar {
+    background: #0f172a;
+    border: 2px solid #facc15;
+    border-radius: 14px;
+    padding: 14px 18px;
+    margin: 14px 0 20px 0;
+    color: #ffffff;
+    box-shadow: 0 10px 24px rgba(11, 17, 32, 0.28);
+}
+
+.a11y-toolbar-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.a11y-toolbar-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: #fde047;
+    font-size: 14.5px;
+}
+
+.a11y-kbd-badge {
+    background: rgba(250, 204, 21, 0.16);
+    border: 1px solid rgba(250, 204, 21, 0.5);
+    color: #fef08a;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+}
+
+.a11y-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.a11y-btn {
+    background: #1e293b;
+    color: #ffffff;
+    border: 1.5px solid #64748b;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.a11y-btn:hover {
+    border-color: #facc15;
+    background: #334155;
+}
+
+.a11y-btn-primary {
+    background: #facc15;
+    color: #0b1120;
+    border-color: #facc15;
+}
+
+.a11y-btn-primary:hover {
+    background: #fde047;
+}
+
+.a11y-btn-exit {
+    background: #0e7490;
+    border-color: #38bdf8;
+}
+
+.a11y-status-strip {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #e2e8f0;
+}
+
+/* Quick Tab Menu Overlay (Escape key) */
+.a11y-quick-menu-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.86);
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.a11y-quick-menu-card {
+    width: 100%;
+    max-width: 540px;
+    background: #0f172a;
+    border: 3px solid #facc15;
+    border-radius: 18px;
+    padding: 26px;
+    color: #ffffff;
+}
+
+.a11y-quick-menu-card h2 {
+    margin: 0 0 8px 0;
+    color: #fde047;
+}
+
+.a11y-quick-menu-card p {
+    margin: 0 0 16px 0;
+    color: #cbd5e1;
+    font-size: 14px;
+}
+
+.a11y-quick-menu-list {
+    display: grid;
+    gap: 10px;
+}
+
+.a11y-menu-link {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 14px 16px;
+    background: #1e293b;
+    color: #ffffff;
+    border: 1.5px solid #475569;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.a11y-menu-link:hover,
+.a11y-menu-link:focus {
+    background: #facc15;
+    color: #0b1120;
+    border-color: #facc15;
+    outline: 3px solid #ffffff;
+}
+
+.a11y-menu-close {
+    background: #7f1d1d;
+    border-color: #f87171;
+}
+
+/* High-Contrast Dark Mode across All Tabs */
+body.a11y-high-contrast {
+    background: #0b1120 !important;
+    color: #f8fafc !important;
+}
+
+body.a11y-high-contrast .main-content,
+body.a11y-high-contrast .topbar {
+    background: #0b1120 !important;
+    color: #ffffff !important;
+    border-color: #334155 !important;
+}
+
+body.a11y-high-contrast .topbar h2,
+body.a11y-high-contrast .section-title,
+body.a11y-high-contrast h1,
+body.a11y-high-contrast h2,
+body.a11y-high-contrast h3,
+body.a11y-high-contrast h4,
+body.a11y-high-contrast label {
+    color: #fde047 !important;
+}
+
+body.a11y-high-contrast .topbar p,
+body.a11y-high-contrast .stat-card p,
+body.a11y-high-contrast .feature-card p,
+body.a11y-high-contrast td,
+body.a11y-high-contrast li {
+    color: #e2e8f0 !important;
+}
+
+body.a11y-high-contrast .sidebar {
+    background: #020617 !important;
+    border-right: 2px solid #facc15 !important;
+}
+
+body.a11y-high-contrast .sidebar a.active {
+    background: #facc15 !important;
+    color: #0b1120 !important;
+    font-weight: 800;
+}
+
+body.a11y-high-contrast .stat-card,
+body.a11y-high-contrast .feature-card,
+body.a11y-high-contrast .chat-container,
+body.a11y-high-contrast .chat-messages,
+body.a11y-high-contrast .bot-message,
+body.a11y-high-contrast table,
+body.a11y-high-contrast .admin-table th {
+    background: #111827 !important;
+    color: #f8fafc !important;
+    border: 1.5px solid #475569 !important;
+}
+
+body.a11y-high-contrast input,
+body.a11y-high-contrast select,
+body.a11y-high-contrast textarea {
+    background: #020617 !important;
+    color: #ffffff !important;
+    border: 2px solid #94a3b8 !important;
+}
+
+body.a11y-high-contrast :focus-visible {
+    outline: 3.5px solid #facc15 !important;
+    outline-offset: 2px;
+}
+
+/* Text Zoom Scaling */
+body.a11y-font-120 {
+    font-size: 19px !important;
+}
+
+body.a11y-font-120 p,
+body.a11y-font-120 li,
+body.a11y-font-120 td,
+body.a11y-font-120 th,
+body.a11y-font-120 button,
+body.a11y-font-120 input,
+body.a11y-font-120 select {
+    font-size: 17px !important;
+}
+
+body.a11y-font-140 {
+    font-size: 22px !important;
+}
+
+body.a11y-font-140 p,
+body.a11y-font-140 li,
+body.a11y-font-140 td,
+body.a11y-font-140 th,
+body.a11y-font-140 button,
+body.a11y-font-140 input,
+body.a11y-font-140 select {
+    font-size: 20px !important;
+}
