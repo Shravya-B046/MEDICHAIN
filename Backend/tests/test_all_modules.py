@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.config import settings
+settings.DATABASE_URL = "sqlite:///:memory:"
 from app.database import Base
 from app.dependencies import get_db
 from app.main import app

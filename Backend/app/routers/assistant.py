@@ -92,7 +92,13 @@ async def upload_assistant_image(
     Strictly validates that the upload is healthcare-related. Unrelated images (spoons, chairs, etc.)
     are rejected without entering the medicine identification pipeline.
     """
-    file_bytes = await file.read()
+    try:
+        file_bytes = file.file.read()
+        if not file_bytes:
+            file.file.seek(0)
+            file_bytes = file.file.read()
+    except Exception:
+        file_bytes = await file.read()
     mime = file.content_type or "image/jpeg"
     filename = file.filename or "upload.jpg"
 

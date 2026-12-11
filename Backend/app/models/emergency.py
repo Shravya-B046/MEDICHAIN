@@ -13,6 +13,7 @@ class Emergency(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     case_id = Column(String(20), unique=True, index=True, nullable=False)  # e.g., EMG001
+    patient_email = Column(String(150), index=True, nullable=True)  # Owner email for per-patient isolation
     emergency_type = Column(String(100), nullable=False)  # e.g., Road Accident, Cardiac Emergency
     location = Column(String(150), nullable=False)
     hospital_name = Column(String(150), nullable=False)

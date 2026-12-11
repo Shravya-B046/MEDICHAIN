@@ -1,5 +1,5 @@
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db
@@ -21,9 +21,12 @@ router = APIRouter(prefix="/api/emergency", tags=["Emergency Coordination"])
 
 
 @router.get("", response_model=List[EmergencyResponse], summary="List all emergency coordination cases")
-def list_emergencies(db: Session = Depends(get_db)):
-    """Retrieve all current and past emergency coordination cases."""
-    return get_all_emergencies(db)
+def list_emergencies(
+    patient_email: Optional[str] = Query(None, description="Optional email filter to return only cases submitted by this patient"),
+    db: Session = Depends(get_db),
+):
+    """Retrieve emergency coordination cases (optionally filtered by patient_email)."""
+    return get_all_emergencies(db, patient_email=patient_email)
 
 
 @router.get("/summary", response_model=EmergencySummaryResponse, summary="Get emergency overview metrics")

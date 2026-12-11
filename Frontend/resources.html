@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -8,13 +8,14 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Hospital Resources | MEDICHAIN</title>
-    <link rel="stylesheet" href="css/style.css?v=13.0">
+    <link rel="stylesheet" href="css/style.css?v=14.0">
     <script>
         (function () {
             var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
             if (!auth) { window.location.replace("login.html"); }
         })();
     </script>
+    <script src="js/portal-guard.js?v=1.1"></script>
     <script src="js/api.js"></script>
 </head>
 
@@ -36,16 +37,17 @@
             <h4>MAIN MENU</h4>
 
             <ul>
-                <li><a href="index.html" title="Dashboard"><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/><path d="M8.5 8.5l1.5 1.5"/><path d="M15.5 8.5l-1.5 1.5"/><path d="M6 12h1"/><path d="M17 12h1"/></svg></span><span class="nav-text">
+                <li><a href="dashboard.html" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text">
                             Dashboard</span></a></li>
-                <li><a href="assistant.html" title="AI Health Assistant"><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10a7.5 7.5 0 1 0 15 0 7.5 7.5 0 0 0-15 0Z"/><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M9.5 13.5c.83.83 5.17.83 5 0"/><path d="M12 17v3"/><path d="M9 20h6"/><text x="8.5" y="9" font-size="4" fill="currentColor" stroke="none" font-weight="bold">AI</text></svg></span><span
+                <li><a href="assistant.html" title="AI Health Assistant"><span class="nav-icon">🩺</span><span
                             class="nav-text"> AI Health Assistant</span></a></li>
-                <li><a href="resources.html" class="active" title="Hospital Resources"><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="1"/><path d="M3 11h18"/><path d="M9 6V3"/><path d="M15 6V3"/><path d="M11 15h2"/><path d="M12 14v2"/><rect x="6" y="13" width="4" height="4" rx="0.5"/><rect x="14" y="13" width="4" height="4" rx="0.5"/></svg></span><span class="nav-text"> Hospital Resources</span></a></li>
-                <li><a href="emergency.html" title="Emergency Coordination"><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="19.78" y1="4.22" x2="18.36" y2="5.64"/></svg></span><span
+                <li><a href="resources.html" class="active" title="Hospital Resources"><span
+                            class="nav-icon">🏥</span><span class="nav-text"> Hospital Resources</span></a></li>
+                <li><a href="emergency.html" title="Emergency Coordination"><span class="nav-icon">🚨</span><span
                             class="nav-text"> Emergency Coordination</span></a></li>
-                <li><a href="reports.html" title="Report Analysis"><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><polyline points="8 17 10 15 12 17 14 14 16 17"/></svg></span><span
+                <li><a href="reports.html" title="Report Analysis"><span class="nav-icon">📄</span><span
                             class="nav-text"> Report Analysis</span></a></li>
-                <li><a href="admin.html" title="Admin Panel"><span class="nav-icon"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3"/><path d="M12 14c-5 0-7 2-7 3v1h14v-1c0-1-2-3-7-3z"/><path d="M19.5 10.5a2.5 2.5 0 0 0-5 0 2.5 2.5 0 0 0 5 0z" opacity="0.6"/><path d="M17 10.5v1.5"/><path d="M16 11.5h2"/></svg></span><span class="nav-text">
+                <li><a href="admin.html" title="Admin Panel"><span class="nav-icon">⚙️</span><span class="nav-text">
                             Admin Panel</span></a></li>
             </ul>
 
@@ -78,7 +80,8 @@
 
 
             <!-- Welcome -->
-            <section class="welcome" style="background: linear-gradient(to right, #171E57 0%, #24338F 25%, #2F5CA3 50%, #3B8DAE 75%, #2EBFB7 100%) !important; color: white !important;">
+            <section class="welcome"
+                style="background: linear-gradient(to right, #171E57 0%, #24338F 25%, #2F5CA3 50%, #3B8DAE 75%, #2EBFB7 100%) !important; color: white !important;">
 
                 <h2>Hospital Overview 🏥</h2>
 
@@ -100,42 +103,36 @@
                     <h3>🛏️ Total Beds</h3>
                     <h1 id="resTotalBeds">250</h1>
                     <p>Registered beds</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🟢 Available Beds</h3>
                     <h1 id="resAvailableBeds">186</h1>
                     <p>Currently available</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🔴 Occupied Beds</h3>
                     <h1 id="resOccupiedBeds">64</h1>
                     <p>Currently occupied</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🏥 ICU Beds</h3>
                     <h1 id="resIcuBeds">18</h1>
                     <p>Available ICU beds</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>👨‍⚕️ Doctors On Duty</h3>
                     <h1 id="resDoctors">32</h1>
                     <p>Available medical staff</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🚑 Available Ambulances</h3>
                     <h1 id="resAmbulances">08</h1>
                     <p>Ready for dispatch</p>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
             </section>
@@ -227,7 +224,8 @@
     </div>
 
     <script src="js/api.js?v=13.0"></script>
-    <script src="js/script.js?v=13.0"></script>
+    <script src="js/script.js?v=19.0"></script>
+    <script src="js/accessibility.js?v=2.7"></script>
 
 </body>
 

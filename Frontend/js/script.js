@@ -24,7 +24,7 @@ function getApiClient() {
 
     var fallbackClient = {
         baseUrl: baseUrl,
-        request: async function(endpoint, options) {
+        request: async function (endpoint, options) {
             options = options || {};
             var url = this.baseUrl + endpoint;
             var headers = Object.assign({ "Accept": "application/json" }, options.headers || {});
@@ -42,24 +42,27 @@ function getApiClient() {
                 try {
                     var d = await res.json();
                     if (d && d.detail) errText = typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail);
-                } catch(_) {}
+                } catch (_) { }
                 throw new Error(errText);
             }
             return await res.json();
         },
-        checkHealth: function() { return this.request("/api/health"); },
-        sendChatMessage: function(message, context, history) {
+        checkHealth: function () { return this.request("/api/health"); },
+        sendChatMessage: function (message, context, history) {
             return this.request("/api/assistant/chat", { method: "POST", body: { message: message, context: context || null, history: history || [] } });
         },
-        getResources: function() { return this.request("/api/resources"); },
-        getResourceSummary: function() { return this.request("/api/resources/summary"); },
-        getEmergencies: function() { return this.request("/api/emergency"); },
-        getEmergencySummary: function() { return this.request("/api/emergency/summary"); },
-        createEmergency: function(data) { return this.request("/api/emergency", { method: "POST", body: data }); },
-        updateEmergencyStatus: function(caseId, status, priority) {
+        getResources: function () { return this.request("/api/resources"); },
+        getResourceSummary: function () { return this.request("/api/resources/summary"); },
+        getEmergencies: function (patientEmail) {
+            var q = patientEmail ? ("?patient_email=" + encodeURIComponent(patientEmail)) : "";
+            return this.request("/api/emergency" + q);
+        },
+        getEmergencySummary: function () { return this.request("/api/emergency/summary"); },
+        createEmergency: function (data) { return this.request("/api/emergency", { method: "POST", body: data }); },
+        updateEmergencyStatus: function (caseId, status, priority) {
             return this.request("/api/emergency/" + caseId + "/status", { method: "PATCH", body: { status: status, priority: priority || null } });
         },
-        uploadReport: function(file) {
+        uploadReport: function (file) {
             var fd = new FormData();
             fd.append("file", file);
             return this.request("/api/reports/upload", { method: "POST", body: fd });
@@ -73,9 +76,9 @@ function getApiClient() {
             if (language) fd.append("language", language);
             return this.request("/api/assistant/upload", { method: "POST", body: fd });
         },
-        getHospitals: function() { return this.request("/api/hospitals"); },
-        createHospital: function(data) { return this.request("/api/hospitals", { method: "POST", body: data }); },
-        deleteHospital: function(id) { return this.request("/api/hospitals/" + id, { method: "DELETE" }); }
+        getHospitals: function () { return this.request("/api/hospitals"); },
+        createHospital: function (data) { return this.request("/api/hospitals", { method: "POST", body: data }); },
+        deleteHospital: function (id) { return this.request("/api/hospitals/" + id, { method: "DELETE" }); }
     };
 
     if (typeof window !== "undefined") {
@@ -213,6 +216,19 @@ async function sendMessage() {
     input.value = "";
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
+    if (window.MedichainA11y && typeof window.MedichainA11y.handleGlobalCommand === "function") {
+        var cmdResult = window.MedichainA11y.handleGlobalCommand(question, { allowSamePageNotice: false });
+        if (cmdResult) {
+            var replyText = (typeof cmdResult === "object" && cmdResult.message) ? cmdResult.message : "✓ Command executed.";
+            var cmdBot = document.createElement("div");
+            cmdBot.className = "message bot-message";
+            cmdBot.innerHTML = '<p><strong>' + escapeHtml(replyText) + '</strong></p>';
+            chatMessages.appendChild(cmdBot);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return;
+        }
+    }
+
     // Display temporary typing indicator
     var typingMessage = document.createElement("div");
     typingMessage.className = "message bot-message chat-typing";
@@ -283,7 +299,7 @@ async function sendMessage() {
             var sourceContainer = document.createElement("div");
             sourceContainer.className = "source-pill-container";
             sourceContainer.innerHTML = '<span style="font-size: 11px; color: #64748b; font-weight: 600;">References:</span>';
-            data.verified_sources.forEach(function(src) {
+            data.verified_sources.forEach(function (src) {
                 var pill = document.createElement("span");
                 pill.className = "source-pill";
                 pill.textContent = src;
@@ -366,13 +382,84 @@ function cleanTextForSpeech(raw) {
     text = text.replace(/^\s*\d+\.\s+/gm, "");
     text = text.replace(/^-{3,}|^\*{3,}|^_{3,}/gm, "");
     text = text.replace(/<[^>]*>/g, " ");
+    // Strip emojis and high surrogates that crash or mute Windows SAPI voices
+    text = text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "");
+    text = text.replace(/[\u2600-\u27BF\uE000-\uF8FF]/g, "");
     text = text.replace(/\s+/g, " ").trim();
     return text;
 }
 
+function getBestVoice(targetLang) {
+    if (!("speechSynthesis" in window)) return null;
+    var voices = window.speechSynthesis.getVoices();
+    if (!voices || !voices.length) return null;
+
+    var langLower = (targetLang || "en-IN").toLowerCase();
+    var preferredOrder = ["neerja", "prabhat", "google english (india)", "google india", "heera", "ravi", "veena", "rishi", "india", "indian"];
+
+    var prefix = langLower.split("-")[0];
+    if (prefix !== "en") {
+        var exactRegional = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
+        if (exactRegional) return exactRegional;
+        var prefixMatch = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith(prefix); });
+        if (prefixMatch) return prefixMatch;
+    }
+
+    for (var i = 0; i < preferredOrder.length; i++) {
+        var key = preferredOrder[i];
+        var preferredMatch = voices.find(function (v) { return (v.name || "").toLowerCase().indexOf(key) !== -1; });
+        if (preferredMatch) return preferredMatch;
+    }
+
+    var exactIn = voices.find(function (v) {
+        var vl = (v.lang || "").toLowerCase();
+        return vl === "en-in" || vl === "en_in";
+    });
+    if (exactIn) return exactIn;
+
+    var gbVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === "en-gb"; });
+    if (gbVoice) return gbVoice;
+
+    var enVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith("en"); });
+    if (enVoice) return enVoice;
+
+    return voices[0] || null;
+}
+
+if ("speechSynthesis" in window) {
+    window.speechSynthesis.onvoiceschanged = function () {
+        try { window.speechSynthesis.getVoices(); } catch (e) { }
+    };
+    try { window.speechSynthesis.getVoices(); } catch (e) { }
+}
+
+function playAudioChime() {
+    try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        var ctx = new AudioCtx();
+        if (ctx.state === "suspended") {
+            ctx.resume();
+        }
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+    } catch (e) {
+        console.warn("Chime notice:", e);
+    }
+}
+
 function stopSpeaking() {
     if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
+        try { window.speechSynthesis.cancel(); } catch (e) { }
     }
     if (activeSpeakingBtn) {
         activeSpeakingBtn.classList.remove("speaking");
@@ -381,6 +468,7 @@ function stopSpeaking() {
         activeSpeakingBtn = null;
     }
     currentSpeechUtterance = null;
+    window._activeSpeechUtterance = null;
 }
 
 function toggleSpeech(btn) {
@@ -389,12 +477,18 @@ function toggleSpeech(btn) {
         return;
     }
 
-    if (activeSpeakingBtn === btn && window.speechSynthesis.speaking) {
+    playAudioChime();
+
+    if (activeSpeakingBtn === btn && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
         stopSpeaking();
         return;
     }
 
     stopSpeaking();
+
+    if (window.speechSynthesis.paused) {
+        try { window.speechSynthesis.resume(); } catch (e) { }
+    }
 
     var textToSpeak = btn.dataset.speechText;
     if (!textToSpeak) {
@@ -409,16 +503,24 @@ function toggleSpeech(btn) {
 
     if (!textToSpeak) return;
 
+    var bestVoice = getBestVoice("en-IN");
+
     var utterance = new SpeechSynthesisUtterance(textToSpeak);
-    utterance.rate = 1.0;
+    utterance.volume = 1.0;
+    utterance.rate = 0.83;
     utterance.pitch = 1.0;
 
-    utterance.onstart = function () {
-        activeSpeakingBtn = btn;
-        btn.classList.add("speaking");
-        btn.innerHTML = "<span>⏹️</span> <span>Stop Speaking</span>";
-        btn.setAttribute("title", "Click to stop speaking");
-    };
+    if (bestVoice) {
+        utterance.voice = bestVoice;
+        utterance.lang = bestVoice.lang;
+    } else {
+        utterance.lang = "en-IN";
+    }
+
+    activeSpeakingBtn = btn;
+    btn.classList.add("speaking");
+    btn.innerHTML = "<span>⏹️</span> <span>Stop Speaking</span>";
+    btn.setAttribute("title", "Speaking out loud... Click to stop");
 
     utterance.onend = function () {
         stopSpeaking();
@@ -426,11 +528,24 @@ function toggleSpeech(btn) {
 
     utterance.onerror = function (err) {
         console.warn("Speech synthesis notice:", err);
+        if (err && (err.error === "canceled" || err.error === "interrupted")) {
+            return;
+        }
         stopSpeaking();
     };
 
     currentSpeechUtterance = utterance;
-    window.speechSynthesis.speak(utterance);
+    window._activeSpeechUtterance = utterance;
+
+    try {
+        window.speechSynthesis.speak(utterance);
+        if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+        }
+    } catch (e) {
+        console.error("speechSynthesis.speak error:", e);
+        stopSpeaking();
+    }
 }
 
 // ============================================================================
@@ -447,9 +562,9 @@ function initVoiceRecognition() {
     }
 
     var recognition = new SpeechRecognition();
-    recognition.continuous = false;
+    recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = navigator.language || "en-US";
+    recognition.lang = "en-IN";
 
     recognition.onstart = function () {
         isListening = true;
@@ -465,7 +580,7 @@ function initVoiceRecognition() {
             transcript += event.results[i][0].transcript;
         }
 
-        if (transcript) {
+        if (transcript.trim()) {
             input.value = transcript;
             input.focus();
         }
@@ -473,8 +588,11 @@ function initVoiceRecognition() {
 
     recognition.onerror = function (event) {
         console.warn("Speech recognition notice:", event.error);
+        if (event.error === "no-speech") {
+            return;
+        }
         if (event.error === "not-allowed") {
-            alert("Microphone permission was denied. Please allow microphone access in your browser settings to use voice input.");
+            alert("Microphone permission was denied. Please click the lock 🔒 / tune icon next to localhost in the URL bar and set Microphone to Allow.");
         }
         isListening = false;
         updateVoiceUI(false);
@@ -502,7 +620,7 @@ function toggleVoiceInput() {
     if (isListening && recognitionInstance) {
         try {
             recognitionInstance.stop();
-        } catch (e) {}
+        } catch (e) { }
         return;
     }
 
@@ -514,11 +632,11 @@ function toggleVoiceInput() {
         try {
             recognitionInstance.start();
         } catch (e) {
-            try { recognitionInstance.stop(); } catch (err) {}
+            try { recognitionInstance.stop(); } catch (err) { }
             recognitionInstance = initVoiceRecognition();
             if (recognitionInstance) {
                 setTimeout(function () {
-                    try { recognitionInstance.start(); } catch (err) {}
+                    try { recognitionInstance.start(); } catch (err) { }
                 }, 200);
             }
         }
@@ -601,8 +719,8 @@ async function loadResourceDashboard() {
         if (resOccupiedBeds) resOccupiedBeds.textContent = summary.occupied_beds;
         if (resIcuBeds) resIcuBeds.textContent = summary.icu_beds;
         if (resDoctors) resDoctors.textContent = summary.doctors_on_duty;
-        if (resAmbulances) resAmbulances.textContent = summary.available_ambulances < 10 
-            ? "0" + summary.available_ambulances 
+        if (resAmbulances) resAmbulances.textContent = summary.available_ambulances < 10
+            ? "0" + summary.available_ambulances
             : summary.available_ambulances;
 
         // 2. Render Resource Table
@@ -626,7 +744,7 @@ function filterResources() {
     var query = (searchInput ? searchInput.value : "").trim().toLowerCase();
     var category = categoryFilter ? categoryFilter.value : "all";
 
-    var filtered = cachedResources.filter(function(item) {
+    var filtered = cachedResources.filter(function (item) {
         var name = (item.resource_type || "").toLowerCase();
 
         // Category filter check
@@ -660,7 +778,7 @@ function renderResourceRows(items) {
     }
 
     tableBody.innerHTML = "";
-    items.forEach(function(res) {
+    items.forEach(function (res) {
         var tr = document.createElement("tr");
 
         var statusClass = "available";
@@ -684,14 +802,14 @@ function renderResourceRows(items) {
 // MODULE 3: EMERGENCY COORDINATION (emergency.html)
 // ============================================================================
 
-var cachedEmergencies = (function() {
+var cachedEmergencies = (function () {
     try {
         var stored = localStorage.getItem("medichain_emergencies");
         if (stored) {
             var parsed = JSON.parse(stored);
             if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-    } catch (_) {}
+    } catch (_) { }
 
     return [
         { case_id: "EMG001", emergency_type: "Road Accident", location: "Mangaluru", hospital_name: "City Hospital", priority: "Critical", status: "Ambulance Sent" },
@@ -705,12 +823,12 @@ var cachedEmergencies = (function() {
 function saveEmergenciesToStorage(list) {
     try {
         localStorage.setItem("medichain_emergencies", JSON.stringify(list));
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function filterEmergencyView(view) {
     var tabs = ["all", "pending", "dispatched", "resolved"];
-    tabs.forEach(function(t) {
+    tabs.forEach(function (t) {
         var btn = document.getElementById("tabBtn" + t.charAt(0).toUpperCase() + t.slice(1));
         if (btn) {
             if (t === view) {
@@ -739,7 +857,7 @@ function renderEmergencyRows(cases, type, highlightedCaseId) {
         return `<tr><td colspan="7" class="empty-case-msg">${emptyText}</td></tr>`;
     }
 
-    return cases.map(function(c) {
+    return cases.map(function (c) {
         var p = (c.priority || "").toLowerCase();
         var priorityClass = "available";
         if (p === "critical") priorityClass = "occupied";
@@ -762,9 +880,13 @@ function renderEmergencyRows(cases, type, highlightedCaseId) {
         var isHighlighted = highlightedCaseId && c.case_id === highlightedCaseId;
         var rowClass = isHighlighted ? ' class="newly-added-case"' : "";
 
+        var emailSubHtml = c.patient_email
+            ? `<div style="font-size: 11px; color: #64748b; font-weight: 500; margin-top: 2px;">${escapeHtml(c.patient_email)}</div>`
+            : "";
+
         return `
             <tr${rowClass} id="row-${escapeHtml(c.case_id)}">
-                <td><strong>${escapeHtml(c.case_id)}</strong></td>
+                <td><strong>${escapeHtml(c.case_id)}</strong>${emailSubHtml}</td>
                 <td>${escapeHtml(c.emergency_type)}</td>
                 <td>${escapeHtml(c.location)}</td>
                 <td>${escapeHtml(c.hospital_name)}</td>
@@ -776,17 +898,51 @@ function renderEmergencyRows(cases, type, highlightedCaseId) {
     }).join("");
 }
 
+function getCurrentUserEmail() {
+    var user = getAuthUser();
+    if (!user || !user.email) return "";
+    return String(user.email).trim().toLowerCase();
+}
+
+function getSubmittedPatientCaseIds(email) {
+    var userEmail = (email || getCurrentUserEmail() || "").trim().toLowerCase();
+    if (!userEmail) return [];
+    try {
+        var raw = localStorage.getItem("medichain_my_case_ids:" + userEmail);
+        var arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function addSubmittedPatientCaseId(caseId, email) {
+    var userEmail = (email || getCurrentUserEmail() || "").trim().toLowerCase();
+    if (!caseId || !userEmail) return;
+    try {
+        var ids = getSubmittedPatientCaseIds(userEmail);
+        if (ids.indexOf(caseId) === -1) {
+            ids.unshift(caseId);
+            localStorage.setItem("medichain_my_case_ids:" + userEmail, JSON.stringify(ids.slice(0, 25)));
+        }
+    } catch (_) { }
+}
+
 function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
     var tablePending = document.getElementById("tableBodyPending");
     var tableDispatched = document.getElementById("tableBodyDispatched");
     var tableResolved = document.getElementById("tableBodyResolved");
+    var patientSubmittedBody = document.getElementById("tableBodyPatientSubmitted");
+    var patientSubmittedSection = document.getElementById("patientSubmittedSection");
+    var patientSubmittedBadge = document.getElementById("badgePatientSubmittedCount");
+    var patientSubmittedSub = document.getElementById("patientSubmittedSubtitle");
     var legacyBody = document.getElementById("emergencyTableBody");
 
     var pendingCases = [];
     var dispatchedCases = [];
     var resolvedCases = [];
 
-    (emergencies || []).forEach(function(c) {
+    (emergencies || []).forEach(function (c) {
         var st = (c.status || "").toLowerCase();
         if (st === "resolved" || st === "closed" || st === "completed") {
             resolvedCases.push(c);
@@ -797,13 +953,14 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
         }
     });
 
-    // 1. Update Overview Metric Cards
+    // 1. Update Overview Metric Cards (Admin Portal)
     var emgTotal = document.getElementById("emgTotal");
     var emgActive = document.getElementById("emgActive");
     var emgDispatched = document.getElementById("emgDispatched");
     var emgResolved = document.getElementById("emgResolved");
+    var adminEmgCount = document.getElementById("adminEmergencyCount");
 
-    var fmt = function(num) {
+    var fmt = function (num) {
         return num < 10 ? "0" + num : "" + num;
     };
 
@@ -811,6 +968,7 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
     if (emgActive) emgActive.textContent = fmt(pendingCases.length);
     if (emgDispatched) emgDispatched.textContent = fmt(dispatchedCases.length);
     if (emgResolved) emgResolved.textContent = fmt(resolvedCases.length);
+    if (adminEmgCount) adminEmgCount.textContent = fmt(emergencies.length);
 
     // 2. Update Filter Tab Count Badges
     var countAll = document.getElementById("countAll");
@@ -832,7 +990,7 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
     if (badgeDispatchedCount) badgeDispatchedCount.textContent = `${dispatchedCases.length} En Route`;
     if (badgeResolvedCount) badgeResolvedCount.textContent = `${resolvedCases.length} Closed`;
 
-    // 4. Render Table Bodies
+    // 4. Render Admin Dispatch Table Bodies
     if (tablePending) {
         tablePending.innerHTML = renderEmergencyRows(pendingCases, "pending", highlightedCaseId);
     }
@@ -843,6 +1001,60 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
         tableResolved.innerHTML = renderEmergencyRows(resolvedCases, "resolved", highlightedCaseId);
     }
 
+    // 5. Render Read-Only Per-Profile Patient/Doctor Submitted Requests Status Table
+    if (patientSubmittedBody && patientSubmittedSection) {
+        var currentEmail = getCurrentUserEmail();
+        var myIds = getSubmittedPatientCaseIds(currentEmail);
+        var myCases = (emergencies || []).filter(function (c) {
+            var caseOwner = (c.patient_email || "").trim().toLowerCase();
+            if (caseOwner) {
+                return Boolean(currentEmail && caseOwner === currentEmail);
+            }
+            return myIds.indexOf(c.case_id) !== -1;
+        });
+
+        if (patientSubmittedSub) {
+            patientSubmittedSub.textContent = currentEmail
+                ? ("Showing requests submitted by " + currentEmail + " (sent to Hospital Admin for dispatch)")
+                : "Requests forwarded to Hospital Admin Portal for ambulance assignment & dispatch";
+        }
+
+        if (myCases.length === 0) {
+            patientSubmittedSection.style.display = "none";
+        } else {
+            patientSubmittedSection.style.display = "block";
+            if (patientSubmittedBadge) {
+                patientSubmittedBadge.textContent = myCases.length + " Submitted";
+            }
+            patientSubmittedBody.innerHTML = myCases.map(function (c) {
+                var p = (c.priority || "").toLowerCase();
+                var priorityClass = p === "critical" ? "occupied" : (p === "high" ? "warning" : "available");
+                var st = (c.status || "").toLowerCase();
+                var displayStatus = "Sent to Admin Dispatch";
+                var statusClass = "warning";
+                if (st === "resolved" || st === "closed" || st === "completed") {
+                    displayStatus = "Resolved ✓";
+                    statusClass = "available";
+                } else if (st.includes("ambulance") || st.includes("sent") || st.includes("dispatched") || st.includes("en route")) {
+                    displayStatus = "🚑 Ambulance Dispatched";
+                    statusClass = "warning";
+                }
+                var isHighlighted = highlightedCaseId && c.case_id === highlightedCaseId;
+                var rowClass = isHighlighted ? ' class="newly-added-case"' : "";
+                return `
+                    <tr${rowClass}>
+                        <td><strong>${escapeHtml(c.case_id)}</strong></td>
+                        <td>${escapeHtml(c.emergency_type)}</td>
+                        <td>${escapeHtml(c.location)}</td>
+                        <td>${escapeHtml(c.hospital_name)}</td>
+                        <td><span class="status ${priorityClass}">${escapeHtml(c.priority)}</span></td>
+                        <td><span class="status ${statusClass}">${escapeHtml(displayStatus)}</span></td>
+                    </tr>
+                `;
+            }).join("");
+        }
+    }
+
     if (legacyBody) {
         legacyBody.innerHTML = renderEmergencyRows(emergencies, "all", highlightedCaseId);
     }
@@ -850,27 +1062,87 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
 
 async function loadEmergencyDashboard() {
     var tablePending = document.getElementById("tableBodyPending");
+    var patientSubmittedBody = document.getElementById("tableBodyPatientSubmitted");
     var legacyBody = document.getElementById("emergencyTableBody");
-    if (!tablePending && !legacyBody) return; // Not on emergency page
+    if (!tablePending && !patientSubmittedBody && !legacyBody) return; // Not on emergency or admin dispatch page
 
-    // Immediate initial render from cached/default data
+    var isAdminQueueView = Boolean(tablePending);
+    var currentEmail = getCurrentUserEmail();
+
+    // Immediate initial render from cached/local data
     renderCategorizedEmergencies(cachedEmergencies);
 
     try {
         var client = getApiClient();
         var results = await Promise.all([
-            client.getEmergencySummary().catch(function() { return null; }),
-            client.getEmergencies().catch(function() { return null; })
+            client.getEmergencySummary().catch(function () { return null; }),
+            client.getEmergencies(isAdminQueueView ? null : currentEmail).catch(function () { return null; })
         ]);
         var liveEmergencies = results[1];
 
-        if (Array.isArray(liveEmergencies) && liveEmergencies.length > 0) {
-            cachedEmergencies = liveEmergencies;
-            saveEmergenciesToStorage(cachedEmergencies);
-            renderCategorizedEmergencies(cachedEmergencies);
+        if (Array.isArray(liveEmergencies)) {
+            if (isAdminQueueView) {
+                // Admin sees all backend cases plus any unsynced local patient submissions
+                var byId = {};
+                liveEmergencies.forEach(function (item) {
+                    if (item && item.case_id) byId[item.case_id] = item;
+                });
+                var merged = liveEmergencies.slice();
+                cachedEmergencies.forEach(function (localItem) {
+                    if (localItem && localItem.case_id && !byId[localItem.case_id] && localItem.patient_email) {
+                        merged.unshift(localItem);
+                    }
+                });
+                cachedEmergencies = merged;
+                saveEmergenciesToStorage(cachedEmergencies);
+                renderCategorizedEmergencies(cachedEmergencies);
+            } else {
+                // Patient/Doctor view shows ONLY records belonging strictly to currentEmail
+                var localOwn = cachedEmergencies.filter(function (c) {
+                    return c && c.patient_email && c.patient_email.toLowerCase() === currentEmail;
+                });
+                var seenOwn = {};
+                var ownCombined = [];
+                liveEmergencies.forEach(function (item) {
+                    if (item && item.case_id) {
+                        seenOwn[item.case_id] = true;
+                        ownCombined.push(item);
+                    }
+                });
+                localOwn.forEach(function (item) {
+                    if (item && item.case_id && !seenOwn[item.case_id]) {
+                        ownCombined.push(item);
+                    }
+                });
+                renderCategorizedEmergencies(ownCombined);
+            }
         }
     } catch (err) {
         console.warn("[Emergency Dashboard] Error fetching live backend emergencies, using cached:", err);
+    }
+}
+
+function handleEmergencyTypeChange(selectedValue) {
+    var wrap = document.getElementById("emgCustomTypeWrap");
+    var customInput = document.getElementById("emgCustomType");
+    if (!wrap || !customInput) return;
+
+    if (selectedValue === "Other") {
+        wrap.style.display = "block";
+        customInput.required = true;
+        var isA11y = window.MedichainA11y && window.MedichainA11y.isAccessible && window.MedichainA11y.isAccessible();
+        if (isA11y) {
+            window._a11yAwaitingCustomEmergency = true;
+            window.MedichainA11y.speak("Other emergency type selected. Press Spacebar and speak your emergency, or type it.");
+        } else {
+            window._a11yAwaitingCustomEmergency = false;
+            customInput.focus();
+        }
+    } else {
+        wrap.style.display = "none";
+        customInput.required = false;
+        customInput.value = "";
+        window._a11yAwaitingCustomEmergency = false;
     }
 }
 
@@ -890,6 +1162,19 @@ async function handleEmergencySubmit(event) {
     if (!typeEl || !locEl || !hospEl) return false;
 
     var emergency_type = typeEl.value.trim();
+    var customTypeEl = document.getElementById("emgCustomType");
+    if (emergency_type === "Other") {
+        var customVal = customTypeEl ? customTypeEl.value.trim() : "";
+        if (!customVal) {
+            if (statusEl) {
+                statusEl.textContent = "Please specify the other emergency type.";
+                statusEl.style.color = "#b91c1c";
+            }
+            if (customTypeEl) customTypeEl.focus();
+            return false;
+        }
+        emergency_type = customVal;
+    }
     var priority = priorityEl ? priorityEl.value : "Critical";
     var location = locEl.value.trim();
     var hospital_name = hospEl.value.trim();
@@ -913,7 +1198,7 @@ async function handleEmergencySubmit(event) {
 
     // Generate local fallback case code
     var maxNum = 0;
-    cachedEmergencies.forEach(function(item) {
+    cachedEmergencies.forEach(function (item) {
         var match = (item.case_id || "").match(/\d+/);
         if (match) {
             var n = parseInt(match[0], 10);
@@ -922,8 +1207,10 @@ async function handleEmergencySubmit(event) {
     });
     var nextId = "EMG" + String(maxNum + 1).padStart(3, "0");
 
+    var submitEmail = getCurrentUserEmail();
     var newCaseObj = {
         case_id: nextId,
+        patient_email: submitEmail || null,
         emergency_type: emergency_type,
         location: location,
         hospital_name: hospital_name,
@@ -931,23 +1218,25 @@ async function handleEmergencySubmit(event) {
         status: "In Progress"
     };
 
-    // 1. Optimistically add to cachedEmergencies at the beginning so user sees it right away!
+    // 1. Optimistically add to cachedEmergencies scoped to this patient email so Admin sees it and only this patient sees it
+    addSubmittedPatientCaseId(newCaseObj.case_id, submitEmail);
     cachedEmergencies.unshift(newCaseObj);
     saveEmergenciesToStorage(cachedEmergencies);
     renderCategorizedEmergencies(cachedEmergencies, newCaseObj.case_id);
 
-    // 2. Ensure "Yet to Dispatch" or "All" tab is visible
-    var secPending = document.getElementById("sectionPending");
-    if (secPending) {
-        secPending.style.display = "block";
+    // 2. Scroll to Submitted Confirmation / Dispatch view if present
+    var scrollTarget = document.getElementById("sectionPending") || document.getElementById("patientSubmittedSection");
+    if (scrollTarget) {
+        scrollTarget.style.display = "block";
         try {
-            secPending.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } catch (_) {}
+            scrollTarget.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (_) { }
     }
 
     try {
         var client = getApiClient();
         var serverCase = await client.createEmergency({
+            patient_email: submitEmail || null,
             emergency_type: emergency_type,
             priority: priority,
             location: location,
@@ -957,25 +1246,31 @@ async function handleEmergencySubmit(event) {
 
         if (serverCase && serverCase.case_id) {
             newCaseObj.case_id = serverCase.case_id;
+            addSubmittedPatientCaseId(serverCase.case_id, submitEmail);
             saveEmergenciesToStorage(cachedEmergencies);
             renderCategorizedEmergencies(cachedEmergencies, serverCase.case_id);
         }
 
         if (statusEl) {
-            statusEl.innerHTML = `✅ <strong>Case Logged:</strong> Assigned ID <code>${escapeHtml(newCaseObj.case_id)}</code>. Added to <em>Yet to Dispatch</em> below.`;
+            statusEl.innerHTML = `✅ <strong>Case Logged:</strong> Assigned ID <code>${escapeHtml(newCaseObj.case_id)}</code>. Sent to <em>Hospital Admin Dispatch Portal</em>.`;
             statusEl.style.color = "#15803d";
         }
+        if (window.MedichainA11y && window.MedichainA11y.isAccessible && window.MedichainA11y.isAccessible()) {
+            window.MedichainA11y.speak("Emergency request logged with ID " + newCaseObj.case_id + " and forwarded to the Hospital Admin Portal for dispatch.");
+        }
     } catch (err) {
-        console.warn("[Emergency Submission] Server offline, stored locally in dispatch queue:", err);
+        console.warn("[Emergency Submission] Server offline, stored locally for Admin dispatch queue:", err);
         if (statusEl) {
-            statusEl.innerHTML = `✅ <strong>Case Logged (Local Queue):</strong> Assigned ID <code>${escapeHtml(newCaseObj.case_id)}</code>. Added to <em>Yet to Dispatch</em> below.`;
+            statusEl.innerHTML = `✅ <strong>Case Logged (Local Queue):</strong> Assigned ID <code>${escapeHtml(newCaseObj.case_id)}</code>. Sent to <em>Hospital Admin Dispatch Portal</em>.`;
             statusEl.style.color = "#15803d";
         }
     } finally {
         // Reset form
         typeEl.value = "";
+        handleEmergencyTypeChange("");
         locEl.value = "";
         hospEl.value = "";
+        resetEmergencyLocationUI();
 
         if (submitBtn) {
             submitBtn.disabled = false;
@@ -984,6 +1279,486 @@ async function handleEmergencySubmit(event) {
     }
 
     return false;
+}
+
+// --------------------------------------------------------------------------
+// Smart Emergency Location & Nearby Hospital Detection (Nominatim + Overpass)
+// --------------------------------------------------------------------------
+var nearbyHospitalsCache = [];
+var emgLocationDebounceTimer = null;
+var lastGeocodedLocationQuery = "";
+var lastSelectedAutoHospital = "";
+
+function resetEmergencyLocationUI() {
+    nearbyHospitalsCache = [];
+    lastGeocodedLocationQuery = "";
+    lastSelectedAutoHospital = "";
+
+    var locStatus = document.getElementById("emgLocationStatus");
+    var hospStatus = document.getElementById("emgHospitalStatus");
+    var hospSelect = document.getElementById("emgHospitalSelect");
+    var container = document.getElementById("nearbyHospitalsContainer");
+    var listEl = document.getElementById("nearbyHospitalsList");
+
+    if (locStatus) {
+        locStatus.textContent = "";
+        locStatus.className = "emg-helper-status";
+    }
+    if (hospStatus) {
+        hospStatus.textContent = "";
+        hospStatus.className = "emg-helper-status";
+    }
+    if (hospSelect) {
+        hospSelect.innerHTML = "";
+        hospSelect.style.display = "none";
+    }
+    if (listEl) listEl.innerHTML = "";
+    if (container) container.style.display = "none";
+}
+
+function setHelperStatus(elId, message, type) {
+    var el = document.getElementById(elId);
+    if (!el) return;
+    el.className = "emg-helper-status" + (type ? " status-" + type : "");
+    el.innerHTML = message;
+}
+
+function calculateHaversineKm(lat1, lon1, lat2, lon2) {
+    var toRad = function(deg) { return deg * (Math.PI / 180); };
+    var R = 6371;
+    var dLat = toRad(lat2 - lat1);
+    var dLon = toRad(lon2 - lon1);
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+}
+
+function formatNominatimAddress(data) {
+    if (!data) return "";
+    var addr = data.address || {};
+    var parts = [];
+    var street = [addr.house_number, addr.road || addr.pedestrian || addr.residential].filter(Boolean).join(" ");
+    if (street) parts.push(street);
+    var area = addr.neighbourhood || addr.suburb || addr.quarter || addr.village || addr.town || addr.city_district;
+    if (area && parts.indexOf(area) === -1) parts.push(area);
+    var city = addr.city || addr.county || addr.state_district;
+    if (city && parts.indexOf(city) === -1) parts.push(city);
+    if (addr.state && parts.indexOf(addr.state) === -1) parts.push(addr.state);
+    if (parts.length > 0) return parts.join(", ");
+    return data.display_name || "";
+}
+
+function formatOsmHospitalAddress(tags) {
+    if (!tags) return "Address details unavailable";
+    if (tags["addr:full:en"] || tags["addr:full"]) return tags["addr:full:en"] || tags["addr:full"];
+    var parts = [];
+    var street = [tags["addr:housenumber"], tags["addr:street:en"] || tags["addr:street"]].filter(Boolean).join(" ");
+    if (street) parts.push(street);
+    var area = tags["addr:suburb:en"] || tags["addr:suburb"] || tags["addr:neighbourhood"] || tags["addr:locality"];
+    if (area) parts.push(area);
+    var city = tags["addr:city:en"] || tags["addr:city"] || tags["addr:town"] || tags["addr:district"];
+    if (city && parts.indexOf(city) === -1) parts.push(city);
+    return parts.length > 0 ? parts.join(", ") : "Nearby medical facility";
+}
+
+function hasNonLatinScript(text) {
+    return /[^\u0000-\u024F\s,.\-\/()0-9]/.test(text || "");
+}
+
+function fetchWithTimeout(url, options, timeoutMs) {
+    if (typeof AbortController === "undefined") {
+        return fetch(url, options || {});
+    }
+    var controller = new AbortController();
+    var timer = setTimeout(function() { controller.abort(); }, timeoutMs || 3500);
+    var opts = Object.assign({}, options || {}, { signal: controller.signal });
+    return fetch(url, opts).finally(function() { clearTimeout(timer); });
+}
+
+function getNearbyCacheKey(lat, lon) {
+    return "medichain_nearby_" + lat.toFixed(2) + "_" + lon.toFixed(2);
+}
+
+async function resolveReadableLocation(lat, lon, locInput, btn) {
+    try {
+        var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon) + "&addressdetails=1&accept-language=en";
+        var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 3500);
+        if (!resp.ok) throw new Error("Reverse geocoding failed (" + resp.status + ")");
+        var data = await resp.json();
+        var readable = formatNominatimAddress(data);
+        if (!readable || hasNonLatinScript(readable)) {
+            try {
+                var bdcResp = await fetchWithTimeout(
+                    "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + encodeURIComponent(lat) + "&longitude=" + encodeURIComponent(lon) + "&localityLanguage=en",
+                    {},
+                    3000
+                );
+                if (bdcResp.ok) {
+                    var bdc = await bdcResp.json();
+                    var bdcParts = [bdc.locality, bdc.city, bdc.principalSubdivision, bdc.countryName].filter(Boolean);
+                    var uniqueParts = bdcParts.filter(function(item, idx) { return bdcParts.indexOf(item) === idx; });
+                    var englishAddr = uniqueParts.join(", ");
+                    if (englishAddr && !hasNonLatinScript(englishAddr)) {
+                        readable = englishAddr;
+                    }
+                }
+            } catch (_) { }
+        }
+        locInput.value = readable || (lat.toFixed(5) + ", " + lon.toFixed(5));
+        lastGeocodedLocationQuery = locInput.value.trim();
+        setHelperStatus("emgLocationStatus", "Location detected via GPS.", "success");
+    } catch (geoErr) {
+        console.warn("[Emergency Location] Reverse geocode fallback:", geoErr);
+        locInput.value = lat.toFixed(5) + ", " + lon.toFixed(5);
+        lastGeocodedLocationQuery = locInput.value.trim();
+        setHelperStatus("emgLocationStatus", "Coordinates detected.", "success");
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = "📍 Use Current Location";
+        }
+    }
+}
+
+async function detectCurrentLocation() {
+    var locInput = document.getElementById("emgLocation");
+    var btn = document.getElementById("btnUseCurrentLocation");
+    if (!locInput) return;
+
+    if (!navigator.geolocation) {
+        setHelperStatus("emgLocationStatus", "Geolocation is not supported by your browser. Please type the address manually.", "error");
+        return;
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span> Detecting...';
+    }
+    setHelperStatus("emgLocationStatus", '<span class="spinner"></span> Detecting your current location...', "loading");
+
+    navigator.geolocation.getCurrentPosition(
+        function(position) {
+            var lat = position.coords.latitude;
+            var lon = position.coords.longitude;
+            // Fire hospital lookup and English address resolution IN PARALLEL for instant response
+            fetchNearbyHospitals(lat, lon);
+            resolveReadableLocation(lat, lon, locInput, btn);
+        },
+        function(err) {
+            var msg = "Unable to detect location. Please type your incident location manually.";
+            if (err && err.code === 1) {
+                msg = "Location permission denied. Please allow location access or type your address manually.";
+            } else if (err && err.code === 2) {
+                msg = "Location unavailable. Please type your incident location manually.";
+            } else if (err && err.code === 3) {
+                msg = "Location request timed out. Please try again or type manually.";
+            }
+            setHelperStatus("emgLocationStatus", msg, "error");
+            loadFallbackBackendHospitals("Showing registered hospitals. Allow GPS or type location for distance sorting.");
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = "📍 Use Current Location";
+            }
+        },
+        { enableHighAccuracy: false, timeout: 4000, maximumAge: 120000 }
+    );
+}
+
+async function geocodeManualLocationAndFetchHospitals(query) {
+    var trimmed = (query || "").trim();
+    if (trimmed.length < 3 || trimmed === lastGeocodedLocationQuery) return;
+    lastGeocodedLocationQuery = trimmed;
+
+    setHelperStatus("emgHospitalStatus", '<span class="spinner"></span> Finding nearby hospitals...', "loading");
+    try {
+        var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&q=" + encodeURIComponent(trimmed) + "&limit=1&accept-language=en";
+        var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 3500);
+        if (!resp.ok) throw new Error("Geocoding failed");
+        var results = await resp.json();
+        if (Array.isArray(results) && results.length > 0) {
+            var lat = parseFloat(results[0].lat);
+            var lon = parseFloat(results[0].lon);
+            if (!isNaN(lat) && !isNaN(lon)) {
+                await fetchNearbyHospitals(lat, lon);
+                return;
+            }
+        }
+        await loadFallbackBackendHospitals("Address coordinates not found. Showing registered hospitals or enter manually.");
+    } catch (err) {
+        console.warn("[Emergency Location] Manual geocode error:", err);
+        await loadFallbackBackendHospitals("Could not reach map lookup. Showing registered hospitals or enter manually.");
+    }
+}
+
+async function queryPhotonHospitals(lat, lon) {
+    var url = "https://photon.komoot.io/api/?q=hospital&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon) + "&limit=15&lang=en";
+    var resp = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 3200);
+    if (!resp.ok) throw new Error("Photon HTTP " + resp.status);
+    var data = await resp.json();
+    var features = Array.isArray(data && data.features) ? data.features : [];
+    var results = [];
+    features.forEach(function(f) {
+        var props = f.properties || {};
+        var coords = f.geometry && f.geometry.coordinates;
+        if (!coords || coords.length < 2) return;
+        var name = (props.name || "").trim();
+        if (!name || hasNonLatinScript(name)) return;
+        var hLon = parseFloat(coords[0]);
+        var hLat = parseFloat(coords[1]);
+        var dist = calculateHaversineKm(lat, lon, hLat, hLon);
+        if (dist > 15) return;
+        var addr = [props.street, props.district || props.locality, props.city, props.state].filter(Boolean).join(", ");
+        results.push({
+            name: name,
+            distanceKm: dist,
+            address: addr || "Nearby medical facility",
+            lat: hLat,
+            lon: hLon
+        });
+    });
+    if (!results.length) throw new Error("Photon empty");
+    return results;
+}
+
+async function queryOverpassHospitals(lat, lon) {
+    var overpassQuery = "[out:json][timeout:4];nwr[\"amenity\"=\"hospital\"](around:10000," + lat + "," + lon + ");out center 18;";
+    var resp = await fetchWithTimeout(
+        "https://overpass-api.de/api/interpreter",
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "data=" + encodeURIComponent(overpassQuery)
+        },
+        3500
+    );
+    if (!resp.ok) throw new Error("Overpass API HTTP " + resp.status);
+    var data = await resp.json();
+    var elements = Array.isArray(data && data.elements) ? data.elements : [];
+    var results = [];
+    elements.forEach(function(el) {
+        var tags = el.tags || {};
+        var name = (tags["name:en"] || tags.name || "").trim();
+        if (!name) return;
+        var hLat = el.lat !== undefined ? el.lat : (el.center ? el.center.lat : null);
+        var hLon = el.lon !== undefined ? el.lon : (el.center ? el.center.lon : null);
+        if (hLat === null || hLon === null) return;
+        results.push({
+            name: name,
+            distanceKm: calculateHaversineKm(lat, lon, hLat, hLon),
+            address: formatOsmHospitalAddress(tags),
+            lat: hLat,
+            lon: hLon
+        });
+    });
+    if (!results.length) throw new Error("Overpass empty");
+    return results;
+}
+
+function normalizeHospitalResults(list) {
+    var seenNames = {};
+    list.forEach(function(item) {
+        if (!item || !item.name) return;
+        var key = item.name.toLowerCase();
+        if (!seenNames[key] || item.distanceKm < seenNames[key].distanceKm) {
+            seenNames[key] = item;
+        }
+    });
+    var parsed = Object.keys(seenNames).map(function(k) { return seenNames[k]; });
+    parsed.sort(function(a, b) { return a.distanceKm - b.distanceKm; });
+    return parsed.slice(0, 10);
+}
+
+async function fetchNearbyHospitals(lat, lon) {
+    // 1. Instant cache check (<10ms)
+    try {
+        var cachedRaw = sessionStorage.getItem(getNearbyCacheKey(lat, lon));
+        if (cachedRaw) {
+            var cached = JSON.parse(cachedRaw);
+            if (cached && cached.ts && (Date.now() - cached.ts) < 300000 && Array.isArray(cached.items) && cached.items.length > 0) {
+                nearbyHospitalsCache = cached.items;
+                renderNearbyHospitals(cached.items);
+                return;
+            }
+        }
+    } catch (_) { }
+
+    setHelperStatus("emgHospitalStatus", '<span class="spinner"></span> Finding nearest hospital...', "loading");
+
+    // 2. Race fast Photon + trimmed Overpass in parallel (<= 3.5s max)
+    try {
+        var racePromise = (typeof Promise.any === "function")
+            ? Promise.any([queryPhotonHospitals(lat, lon), queryOverpassHospitals(lat, lon)])
+            : queryOverpassHospitals(lat, lon);
+
+        var rawList = await racePromise;
+        var parsed = normalizeHospitalResults(rawList);
+
+        if (parsed.length === 0) {
+            await loadFallbackBackendHospitals("No hospitals found within 10 km on map. Enter hospital name manually.");
+            return;
+        }
+
+        try {
+            sessionStorage.setItem(getNearbyCacheKey(lat, lon), JSON.stringify({ ts: Date.now(), items: parsed }));
+        } catch (_) { }
+
+        nearbyHospitalsCache = parsed;
+        renderNearbyHospitals(parsed);
+    } catch (err) {
+        console.warn("[Emergency Hospitals] Fast map race timed out or unavailable, using registered hospitals:", err);
+        await loadFallbackBackendHospitals("Showing registered hospitals for fast dispatch.");
+    }
+}
+
+async function loadFallbackBackendHospitals(emptyMessage) {
+    try {
+        var client = getApiClient();
+        var hospitals = await client.getHospitals();
+        if (Array.isArray(hospitals) && hospitals.length > 0) {
+            var mapped = hospitals.map(function(h) {
+                return {
+                    name: h.name,
+                    distanceKm: null,
+                    address: h.location || "Registered platform hospital"
+                };
+            });
+            nearbyHospitalsCache = mapped;
+            renderNearbyHospitals(mapped, true);
+            return;
+        }
+    } catch (_) {}
+
+    nearbyHospitalsCache = [];
+    var hospSelect = document.getElementById("emgHospitalSelect");
+    var container = document.getElementById("nearbyHospitalsContainer");
+    if (hospSelect) hospSelect.style.display = "none";
+    if (container) container.style.display = "none";
+    setHelperStatus("emgHospitalStatus", emptyMessage || "No nearby hospitals found. Please type one manually.", "error");
+}
+
+function renderNearbyHospitals(hospitals, isFallbackList) {
+    var hospInput = document.getElementById("emgHospital");
+    var hospSelect = document.getElementById("emgHospitalSelect");
+    var container = document.getElementById("nearbyHospitalsContainer");
+    var listEl = document.getElementById("nearbyHospitalsList");
+    var countEl = document.getElementById("nearbyHospitalsCount");
+    var priorityEl = document.getElementById("emgPriority");
+
+    if (!listEl || !container || !hospSelect) return;
+
+    hospSelect.innerHTML = '<option value="">-- Choose from ' + hospitals.length + (isFallbackList ? " registered" : " nearby") + " hospitals --</option>";
+    hospitals.forEach(function(h) {
+        var opt = document.createElement("option");
+        opt.value = h.name;
+        var distLabel = h.distanceKm !== null && h.distanceKm !== undefined ? " (" + h.distanceKm.toFixed(1) + " km)" : "";
+        opt.textContent = h.name + distLabel;
+        hospSelect.appendChild(opt);
+    });
+    hospSelect.style.display = "block";
+
+    listEl.innerHTML = hospitals.map(function(h, idx) {
+        var distText = h.distanceKm !== null && h.distanceKm !== undefined ? h.distanceKm.toFixed(1) + " km" : "Registered";
+        var closestBadge = (!isFallbackList && idx === 0) ? '<span class="nearby-hospital-badge">Nearest Match</span>' : "";
+        return `
+            <div class="nearby-hospital-card" data-hospital-index="${idx}" onclick="selectNearbyHospital(${idx}, false)" role="button" tabindex="0">
+                <div class="nearby-hospital-top">
+                    <span class="nearby-hospital-name">${escapeHtml(h.name)}</span>
+                    <span class="nearby-hospital-dist">${escapeHtml(distText)}</span>
+                </div>
+                <div class="nearby-hospital-addr">${escapeHtml(h.address)}</div>
+                ${closestBadge}
+            </div>
+        `;
+    }).join("");
+
+    if (countEl) {
+        countEl.textContent = hospitals.length + (isFallbackList ? " registered" : " within 10 km");
+    }
+    container.style.display = "block";
+
+    var isCritical = priorityEl && priorityEl.value === "Critical";
+    var currentVal = hospInput ? hospInput.value.trim() : "";
+    if (!currentVal || currentVal === lastSelectedAutoHospital || isCritical) {
+        selectNearbyHospital(0, true);
+    }
+
+    var nearest = hospitals[0];
+    var nearestDist = nearest.distanceKm !== null && nearest.distanceKm !== undefined ? " (" + nearest.distanceKm.toFixed(1) + " km)" : "";
+    setHelperStatus("emgHospitalStatus", (isFallbackList ? "Showing registered hospitals. " : "Found " + hospitals.length + " hospitals nearby. ") + "Nearest: " + escapeHtml(nearest.name) + nearestDist + ".", "success");
+}
+
+function selectNearbyHospital(index, isAuto) {
+    var hospital = nearbyHospitalsCache[index];
+    if (!hospital) return;
+    var hospInput = document.getElementById("emgHospital");
+    var hospSelect = document.getElementById("emgHospitalSelect");
+
+    if (hospInput) hospInput.value = hospital.name;
+    if (hospSelect) hospSelect.value = hospital.name;
+    if (isAuto) lastSelectedAutoHospital = hospital.name;
+
+    var cards = document.querySelectorAll(".nearby-hospital-card");
+    cards.forEach(function(card, idx) {
+        if (idx === index) card.classList.add("selected");
+        else card.classList.remove("selected");
+    });
+}
+
+function handleHospitalDropdownChange(selectedName) {
+    var hospInput = document.getElementById("emgHospital");
+    if (hospInput && selectedName) {
+        hospInput.value = selectedName;
+    }
+    var idx = nearbyHospitalsCache.findIndex(function(h) { return h.name === selectedName; });
+    var cards = document.querySelectorAll(".nearby-hospital-card");
+    cards.forEach(function(card, i) {
+        if (i === idx) card.classList.add("selected");
+        else card.classList.remove("selected");
+    });
+}
+
+function handlePriorityChange() {
+    var priorityEl = document.getElementById("emgPriority");
+    if (priorityEl && priorityEl.value === "Critical" && nearbyHospitalsCache.length > 0) {
+        selectNearbyHospital(0, true);
+    }
+}
+
+function setupEmergencyLocationListeners() {
+    var locInput = document.getElementById("emgLocation");
+    var hospInput = document.getElementById("emgHospital");
+    if (locInput) {
+        locInput.addEventListener("input", function() {
+            clearTimeout(emgLocationDebounceTimer);
+            var val = locInput.value;
+            emgLocationDebounceTimer = setTimeout(function() {
+                geocodeManualLocationAndFetchHospitals(val);
+            }, 450);
+        });
+        locInput.addEventListener("change", function() {
+            clearTimeout(emgLocationDebounceTimer);
+            geocodeManualLocationAndFetchHospitals(locInput.value);
+        });
+    }
+    if (hospInput) {
+        hospInput.addEventListener("input", function() {
+            var val = hospInput.value.trim().toLowerCase();
+            var hospSelect = document.getElementById("emgHospitalSelect");
+            var matchedIdx = nearbyHospitalsCache.findIndex(function(h) {
+                return h.name.toLowerCase() === val;
+            });
+            if (hospSelect) {
+                hospSelect.value = matchedIdx >= 0 ? nearbyHospitalsCache[matchedIdx].name : "";
+            }
+            var cards = document.querySelectorAll(".nearby-hospital-card");
+            cards.forEach(function(card, i) {
+                if (i === matchedIdx) card.classList.add("selected");
+                else card.classList.remove("selected");
+            });
+        });
+    }
 }
 
 async function updateCaseStatus(caseId, newStatus) {
@@ -1123,7 +1898,7 @@ async function analyzeReport() {
         var observationsHtml = "";
         if (Array.isArray(result.key_observations)) {
             observationsHtml = result.key_observations
-                .map(function(obs) { return `<li>${escapeHtml(obs)}</li>`; })
+                .map(function (obs) { return `<li>${escapeHtml(obs)}</li>`; })
                 .join("");
         }
 
@@ -1131,7 +1906,7 @@ async function analyzeReport() {
         var findingsBlockHtml = "";
         if (Array.isArray(result.extracted_findings) && result.extracted_findings.length > 0) {
             var findingsList = result.extracted_findings
-                .map(function(f) { return `<li><code>${escapeHtml(f)}</code></li>`; })
+                .map(function (f) { return `<li><code>${escapeHtml(f)}</code></li>`; })
                 .join("");
             findingsBlockHtml = `
                 <div class="report-section-block" style="border-left-color: #6366f1; margin-top: 15px;">
@@ -1145,7 +1920,7 @@ async function analyzeReport() {
         var questionsHtml = "";
         if (Array.isArray(result.suggested_questions_for_doctor)) {
             questionsHtml = result.suggested_questions_for_doctor
-                .map(function(q) { return `<li>${escapeHtml(q)}</li>`; })
+                .map(function (q) { return `<li>${escapeHtml(q)}</li>`; })
                 .join("");
         }
 
@@ -1210,16 +1985,16 @@ async function loadIndexOverview() {
     try {
         var client = getApiClient();
         var results = await Promise.all([
-            client.getHospitals().catch(function() { return []; }),
-            client.getResourceSummary().catch(function() { return null; }),
-            client.getEmergencySummary().catch(function() { return null; })
+            client.getHospitals().catch(function () { return []; }),
+            client.getResourceSummary().catch(function () { return null; }),
+            client.getEmergencySummary().catch(function () { return null; })
         ]);
         var hospitals = results[0];
         var resourceSummary = results[1];
         var emergencySummary = results[2];
 
         if (Array.isArray(hospitals) && statHospitals) {
-            statHospitals.textContent = 24 + hospitals.filter(function(h) { return !h.is_sample; }).length;
+            statHospitals.textContent = 24 + hospitals.filter(function (h) { return !h.is_sample; }).length;
         }
 
         var statBeds = document.getElementById("overviewBeds");
@@ -1269,6 +2044,8 @@ function getAuthUser() {
 function handleLogout() {
     localStorage.removeItem("medichain_auth");
     sessionStorage.removeItem("medichain_auth");
+    localStorage.removeItem("medichain_patient_name");
+    sessionStorage.removeItem("medichain_welcomed_once");
     window.location.replace("login.html");
 }
 
@@ -1297,7 +2074,7 @@ function escapeHtml(str) {
 // DOM READY INITIALIZATION
 // ============================================================================
 
-document.addEventListener("DOMContentLoaded", function() {
+document.addEventListener("DOMContentLoaded", function () {
     // 1. Restore sidebar minimized/maximized state
     var isCollapsed = localStorage.getItem("medichain_sidebar_collapsed") === "true";
     if (isCollapsed) {
@@ -1310,17 +2087,18 @@ document.addEventListener("DOMContentLoaded", function() {
     // 2. Enter key support for AI assistant
     var input = document.getElementById("userInput");
     if (input) {
-        input.addEventListener("keydown", function(event) {
+        input.addEventListener("keydown", function (event) {
             if (event.key === "Enter") {
                 sendMessage();
             }
         });
     }
 
-    // 3. Attach emergency form submission listener
+    // 3. Attach emergency form submission & smart location listeners
     var emgForm = document.getElementById("emergencyForm");
     if (emgForm) {
         emgForm.addEventListener("submit", handleEmergencySubmit);
+        setupEmergencyLocationListeners();
     }
 
     // 4. Dispatch page-specific live data fetchers
@@ -1342,6 +2120,11 @@ if (typeof window !== "undefined") {
     window.filterEmergencyView = filterEmergencyView;
     window.updateCaseStatus = updateCaseStatus;
     window.handleEmergencySubmit = handleEmergencySubmit;
+    window.handleEmergencyTypeChange = handleEmergencyTypeChange;
+    window.detectCurrentLocation = detectCurrentLocation;
+    window.selectNearbyHospital = selectNearbyHospital;
+    window.handleHospitalDropdownChange = handleHospitalDropdownChange;
+    window.handlePriorityChange = handlePriorityChange;
     window.toggleSpeech = toggleSpeech;
     window.stopSpeaking = stopSpeaking;
 }
