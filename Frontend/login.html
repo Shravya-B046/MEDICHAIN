@@ -445,7 +445,7 @@
                 <!-- Remember Me & Forgot Password -->
                 <div class="form-options" id="loginOptionsRow">
                     <label class="remember-me">
-                        <input type="checkbox" id="rememberMe">
+                        <input type="checkbox" id="rememberMe" checked>
                         <span>Remember me</span>
                     </label>
                     <a href="#" class="forgot-link" onclick="handleForgotPassword(event)">Forgot password?</a>
@@ -560,6 +560,12 @@
             document.getElementById("badgeText").innerHTML = config.badgeText;
             document.getElementById("emailLabel").textContent = config.emailLabel;
             document.getElementById("email").placeholder = config.placeholder;
+            const savedEmail = localStorage.getItem("medichain_saved_email_" + roleKey);
+            if (savedEmail) {
+                document.getElementById("email").value = savedEmail;
+            } else {
+                document.getElementById("email").value = "";
+            }
             document.getElementById("btnText").textContent =
                 currentAuthMode === "register" ? config.registerBtnText : config.btnText;
             hideAlert();
@@ -663,6 +669,29 @@
                             return;
                         }
 
+                        if (data.access_token && data.user) {
+                            const regUserData = {
+                                email: data.user.email,
+                                role: config.title,
+                                portal: config.portal,
+                                roleKey: currentRole,
+                                loginTime: new Date().toISOString()
+                            };
+                            localStorage.setItem("medichain_saved_email_" + currentRole, data.user.email);
+                            sessionStorage.setItem("medichain_token", data.access_token);
+                            sessionStorage.setItem("medichain_user", JSON.stringify(data.user));
+                            localStorage.setItem("medichain_token", data.access_token);
+                            localStorage.setItem("medichain_user", JSON.stringify(data.user));
+                            localStorage.setItem("medichain_auth", JSON.stringify(regUserData));
+                            const regName = (data.user.full_name || email.split("@")[0]).replace(/[^a-zA-Z\s]/g, " ").replace(/\s+/g, " ").trim();
+                            if (regName) localStorage.setItem("medichain_patient_name", regName);
+                            sessionStorage.removeItem("medichain_welcomed_once");
+                            showAlert(`Registered & signed in as ${config.title}! Redirecting to ${config.portal}...`, "success");
+                            setTimeout(() => { window.location.href = config.redirect; }, 700);
+                            return;
+                        }
+
+                        localStorage.setItem("medichain_saved_email_" + currentRole, email);
                         setAuthMode("login");
                         document.getElementById("email").value = email;
                         document.getElementById("password").value = "";
@@ -696,11 +725,16 @@
                     loginTime: new Date().toISOString()
                 };
 
+                localStorage.setItem("medichain_saved_email_" + currentRole, data.user.email);
                 sessionStorage.setItem("medichain_token", data.access_token);
                 sessionStorage.setItem("medichain_user", JSON.stringify(data.user));
                 if (rememberMe) {
+                    localStorage.setItem("medichain_token", data.access_token);
+                    localStorage.setItem("medichain_user", JSON.stringify(data.user));
                     localStorage.setItem("medichain_auth", JSON.stringify(userData));
                 } else {
+                    localStorage.removeItem("medichain_token");
+                    localStorage.removeItem("medichain_user");
                     sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
                 }
 
@@ -1236,6 +1270,15 @@
             }
 
             const hasAuth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
+            const savedToken = sessionStorage.getItem("medichain_token") || localStorage.getItem("medichain_token");
+            if (hasAuth && savedToken && !params.get("switch") && activeMode !== "accessible") {
+                try {
+                    const parsedAuth = JSON.parse(hasAuth);
+                    const targetPortal = (parsedAuth && parsedAuth.roleKey === "admin") ? "admin.html" : "dashboard.html";
+                    window.location.replace(targetPortal);
+                    return;
+                } catch (_) { }
+            }
             if (hasAuth) {
                 const backWrap = document.getElementById("backToDashWrapper");
                 if (backWrap) backWrap.style.display = "block";

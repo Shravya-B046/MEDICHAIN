@@ -2266,6 +2266,10 @@ function getAuthUser() {
 function handleLogout() {
     localStorage.removeItem("medichain_auth");
     sessionStorage.removeItem("medichain_auth");
+    localStorage.removeItem("medichain_token");
+    sessionStorage.removeItem("medichain_token");
+    localStorage.removeItem("medichain_user");
+    sessionStorage.removeItem("medichain_user");
     localStorage.removeItem("medichain_patient_name");
     sessionStorage.removeItem("medichain_welcomed_once");
     window.location.replace("login.html");

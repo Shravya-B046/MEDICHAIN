@@ -1,5 +1,9 @@
+import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
+import hmac
+import json
+import os
 import re
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -14,10 +18,46 @@ try:
 except ImportError:
     _pwdlib_hasher = None
 
+from app.config import settings
 from app.dependencies import get_db
 from app.models.user import User
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+_TOKEN_SIGNING_KEY = hashlib.sha256(
+    (os.getenv("MEDICHAIN_AUTH_SECRET") or settings.DATABASE_URL or "medichain-local-auth-key").encode("utf-8")
+).digest()
+
+
+def create_signed_session_token(user_id: int, ttl_hours: int = 24 * 30) -> str:
+    """Creates a stateless HMAC-SHA256 session token that survives server restarts."""
+    exp_ts = int((datetime.now(timezone.utc) + timedelta(hours=ttl_hours)).timestamp())
+    payload_b64 = base64.urlsafe_b64encode(
+        json.dumps({"uid": user_id, "exp": exp_ts}, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii").rstrip("=")
+    sig_b64 = base64.urlsafe_b64encode(
+        hmac.new(_TOKEN_SIGNING_KEY, payload_b64.encode("ascii"), hashlib.sha256).digest()
+    ).decode("ascii").rstrip("=")
+    return f"{payload_b64}.{sig_b64}"
+
+
+def verify_signed_session_token(token: str) -> int | None:
+    """Verifies a signed token and returns user_id if valid and unexpired."""
+    if not token or "." not in token:
+        return None
+    try:
+        payload_b64, sig_b64 = token.split(".", 1)
+        expected_sig = base64.urlsafe_b64encode(
+            hmac.new(_TOKEN_SIGNING_KEY, payload_b64.encode("ascii"), hashlib.sha256).digest()
+        ).decode("ascii").rstrip("=")
+        if not hmac.compare_digest(sig_b64, expected_sig):
+            return None
+        padded = payload_b64 + "=" * (-len(payload_b64) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        if int(data.get("exp", 0)) < int(datetime.now(timezone.utc).timestamp()):
+            return None
+        return int(data["uid"])
+    except Exception:
+        return None
 
 
 class _FallbackPasswordHasher:
@@ -198,16 +238,21 @@ def get_current_user(
     if not credentials or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
 
-    session = ACTIVE_SESSIONS.get(credentials.credentials)
-    if not session:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+    token_str = credentials.credentials
+    user_id = verify_signed_session_token(token_str)
 
-    expires_at = ensure_utc(session["expires_at"])
-    if expires_at and datetime.now(timezone.utc) > expires_at:
-        ACTIVE_SESSIONS.pop(credentials.credentials, None)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+    if user_id is None:
+        session = ACTIVE_SESSIONS.get(token_str)
+        if not session:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
 
-    user = db.execute(select(User).where(User.id == session["user_id"])).scalar_one_or_none()
+        expires_at = ensure_utc(session["expires_at"])
+        if expires_at and datetime.now(timezone.utc) > expires_at:
+            ACTIVE_SESSIONS.pop(token_str, None)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+        user_id = session["user_id"]
+
+    user = db.execute(select(User).where(User.id == user_id)).scalar_one_or_none()
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account inactive")
 
@@ -215,7 +260,7 @@ def get_current_user(
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
+def register_user(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     existing = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
     if existing:
         raise HTTPException(
@@ -232,8 +277,17 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
 
+    token = create_signed_session_token(user.id)
+    ACTIVE_SESSIONS[token] = {
+        "user_id": user.id,
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=24 * 30),
+        "ip": request.client.host if request.client else "unknown",
+    }
+
     return {
-        "message": "Account created successfully. Please log in with your Gmail and password.",
+        "message": "Account registered and signed in successfully!",
+        "access_token": token,
+        "token_type": "bearer",
         "user": {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role},
     }
 
@@ -274,10 +328,10 @@ def login_user(payload: LoginRequest, request: Request, db: Session = Depends(ge
     user.locked_until = None
     db.commit()
 
-    token = secrets.token_urlsafe(32)
+    token = create_signed_session_token(user.id)
     ACTIVE_SESSIONS[token] = {
         "user_id": user.id,
-        "expires_at": now + timedelta(hours=SESSION_TTL_HOURS),
+        "expires_at": now + timedelta(hours=24 * 30),
         "ip": request.client.host if request.client else "unknown",
     }
 
