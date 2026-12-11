@@ -1,7 +1,30 @@
 from typing import List, Optional
+from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session
 from app.models.emergency import Emergency
 from app.schemas.emergency import EmergencyCreate, EmergencyStatusUpdate, EmergencySummaryResponse
+
+_patient_email_column_checked = False
+
+
+def _ensure_patient_email_column(db: Session) -> None:
+    """Safely add patient_email column on pre-existing SQLite/PostgreSQL databases."""
+    global _patient_email_column_checked
+    if _patient_email_column_checked:
+        return
+    try:
+        bind = db.get_bind()
+        cols = [c["name"] for c in inspect(bind).get_columns("emergencies")]
+        if "patient_email" not in cols:
+            db.execute(text("ALTER TABLE emergencies ADD COLUMN patient_email VARCHAR(150)"))
+            db.commit()
+        _patient_email_column_checked = True
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        _patient_email_column_checked = True
 
 
 DEFAULT_EMERGENCY_SEEDS = [
@@ -40,22 +63,30 @@ DEFAULT_EMERGENCY_SEEDS = [
 ]
 
 
-def get_all_emergencies(db: Session) -> List[Emergency]:
-    """Retrieve all emergency coordination cases."""
-    emergencies = db.query(Emergency).order_by(Emergency.id.asc()).all()
-    if not emergencies:
+def get_all_emergencies(db: Session, patient_email: Optional[str] = None) -> List[Emergency]:
+    """Retrieve emergency coordination cases (all for Admin, or filtered by patient_email)."""
+    _ensure_patient_email_column(db)
+    total_count = db.query(Emergency).count()
+    if total_count == 0:
         seed_default_emergencies(db)
-        emergencies = db.query(Emergency).order_by(Emergency.id.asc()).all()
-    return emergencies
+
+    query = db.query(Emergency)
+    if patient_email and patient_email.strip():
+        normalized = patient_email.strip().lower()
+        query = query.filter(func.lower(Emergency.patient_email) == normalized)
+
+    return query.order_by(Emergency.id.asc()).all()
 
 
 def get_emergency_by_case_id(db: Session, case_id: str) -> Optional[Emergency]:
     """Find case by unique case ID."""
+    _ensure_patient_email_column(db)
     return db.query(Emergency).filter(Emergency.case_id == case_id).first()
 
 
 def create_emergency_case(db: Session, case_in: EmergencyCreate) -> Emergency:
     """Create a new emergency case."""
+    _ensure_patient_email_column(db)
     case_id = case_in.case_id
     if not case_id or not case_id.strip():
         # Auto-generate case ID e.g. EMG005
@@ -66,8 +97,11 @@ def create_emergency_case(db: Session, case_in: EmergencyCreate) -> Emergency:
             next_num += 1
             case_id = f"EMG{next_num:03d}"
 
+    normalized_email = case_in.patient_email.strip().lower() if case_in.patient_email and case_in.patient_email.strip() else None
+
     emergency = Emergency(
         case_id=case_id,
+        patient_email=normalized_email,
         emergency_type=case_in.emergency_type.strip(),
         location=case_in.location.strip(),
         hospital_name=case_in.hospital_name.strip(),

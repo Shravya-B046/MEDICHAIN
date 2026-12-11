@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MEDICHAIN | Smart Healthcare Platform</title>
-    <link rel="stylesheet" href="css/style.css?v=13.0">
+    <link rel="stylesheet" href="css/style.css?v=14.0">
 
     <script>
         // Auth Guard: Auto-set demo session on localhost for seamless access
@@ -27,6 +27,7 @@
         })();
     </script>
 
+    <script src="js/portal-guard.js?v=1.1"></script>
     <script src="js/api.js"></script>
 </head>
 
@@ -91,10 +92,6 @@
 
                 <div style="display: flex; align-items: center; gap: 10px;">
 
-                    <button class="profile" onclick="window.location.href='admin.html'">
-                        👤 Admin
-                    </button>
-
                     <button class="profile logout-btn" onclick="handleLogout()"
                         style="cursor: pointer; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: bold;">
                         🚪 Logout
@@ -128,19 +125,16 @@
                 <div class="stat-card">
                     <h3>🏥 Hospitals Connected</h3>
                     <h1 id="overviewHospitals">24</h1>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🛏️ Available Beds</h3>
                     <h1 id="overviewBeds">186</h1>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
                 <div class="stat-card">
                     <h3>🚑 Active Emergencies</h3>
                     <h1 id="overviewEmergencies">08</h1>
-                    <p class="demo-label">Demo data</p>
                 </div>
 
             </section>
@@ -229,8 +223,8 @@
     </div>
 
     <script src="js/api.js"></script>
-    <script src="js/script.js?v=10.0"></script>
-    <script src="js/accessibility.js?v=2.4"></script>
+    <script src="js/script.js?v=19.0"></script>
+    <script src="js/accessibility.js?v=2.7"></script>
 
 </body>
 
