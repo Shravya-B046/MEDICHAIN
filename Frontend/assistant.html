@@ -1115,15 +1115,21 @@
             if (typeof navigator.onLine !== "undefined" && !navigator.onLine) {
                 updateVoiceState(false);
                 showVoiceStatus("⚠️ <strong>Internet required:</strong> Google Chrome speech recognition requires an active internet connection to Google Speech servers.", true);
-                alert("Internet connection required for Speech-to-Text.\n\nGoogle Chrome sends audio to Google's cloud speech recognition engine to transcribe text. Your computer appears to be offline. Please connect        rnet (Wi-Fi or             the microphone.");
+                alert("Internet connection required for Speech-to-Text.\n\nGoogle Chrome sends audio to Google's cloud speech recognition engine to transcribe text. Your computer appears to be offline. Please connect to the internet (Wi-Fi or hotspot) to use the microphone.");
+                return;
             }
 
-            try                f(voiceRecogni                        { ition.abort(); }                           }
+            try {
+                if (voiceRecognition) {
+                    try { voiceRecognition.abort(); } catch (e) { }
+                }
 
-                voic                peechRecognition();
-        ion.continuous = tru                    Recognition.int
-        ar = languageConcurruage] || languageConfig["en"];
-        voiceRecognition.lang = (activeConfig && activeConfig.speechLang) ? activeConfig.speechLang : "en-US";
+                voiceRecognition = new SpeechRecognition();
+                voiceRecognition.continuous = true;
+                voiceRecognition.interimResults = true;
+
+                var activeConfig = languageConfig[currentLanguage] || languageConfig["en"];
+                voiceRecognition.lang = (activeConfig && activeConfig.speechLang) ? activeConfig.speechLang : "en-US";
 
         voiceRecognition.onstart = function () {
             isVoiceListening = true;
@@ -1279,21 +1285,6 @@
         } else {
             initPage();
         }
-        if (sendBtn) {
-            sendBtn.onclick = function (e) {
-                e.preventDefault();
-                sendMessage();
-            };
-        }
-        if (userInput) {
-            userInput.onkeydown = function (e) {
-                if (e.key === "Enter") {
-                    e.preventDefault();
-                    sendMessage();
-                }
-            };
-        }
-        });
     </script>
 
 </body>
