@@ -813,6 +813,31 @@
         });
     }
 
+    function executeCloseAppByVoice(shouldLogoutFirst) {
+        playTone("nav");
+        if (shouldLogoutFirst) {
+            localStorage.removeItem("medichain_auth");
+            sessionStorage.removeItem("medichain_auth");
+            localStorage.removeItem("medichain_token");
+            sessionStorage.removeItem("medichain_token");
+            localStorage.removeItem("medichain_user");
+            sessionStorage.removeItem("medichain_user");
+            sessionStorage.removeItem("medichain_welcomed_once");
+        }
+        // Attempt synchronous window.close() inside voice callback + standalone app context
+        speakText(shouldLogoutFirst ? "Logging out and closing MEDICHAIN." : "Closing MEDICHAIN.", {
+            onDone: function () {
+                try { window.open("", "_self"); } catch (e) { }
+                try { window.close(); } catch (e) { }
+                setTimeout(function () {
+                    if (!window.closed) {
+                        speakText("Browser security keeps normal tabs open. Press Alt plus F4 or Control plus W to close this window, or install MEDICHAIN as a desktop app.");
+                    }
+                }, 350);
+            }
+        });
+    }
+
     function explainWhatIsHappening() {
         var key = getCurrentPageKey();
         if (key === "dashboard") {
@@ -876,7 +901,16 @@
             return true;
         }
 
-        // 2. Logout / Sign out
+        // 2. Close / Exit App & Logout / Sign out
+        if (/\b(log\s*out|sign\s*out|logout|signout)\b/.test(lower) && /\b(close|exit|quit)\b/.test(lower)) {
+            executeCloseAppByVoice(true);
+            return true;
+        }
+        if (/^(close|exit|quit)(\s+(the\s+)?(app|application|medichain|website|site|web\s*app|browser|window|tab|program))?$/.test(lower) ||
+            /\b(close\s+(the\s+)?(app|application|medichain|website|web\s*app|this\s+tab|this\s+window)|exit\s+(the\s+)?(app|application|medichain|website|web\s*app)|quit\s+(the\s+)?(app|medichain))\b/.test(lower)) {
+            executeCloseAppByVoice(false);
+            return true;
+        }
         if (/\b(log\s*out|sign\s*out|logout|signout)\b/.test(lower)) {
             executeLogoutByVoice();
             return true;
@@ -1998,7 +2032,14 @@
 
     global.MedichainA11y = api;
 
+    function registerPwaServiceWorker() {
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("sw.js").catch(function () { });
+        }
+    }
+
     function initAccessibilityPackage() {
+        registerPwaServiceWorker();
         applyVisualClasses();
         enhanceSemantics();
         injectAccessibilityToolbar();

@@ -1,0 +1,22 @@
+{
+  "name": "MEDICHAIN — Accessible Healthcare Assistant",
+  "short_name": "MEDICHAIN",
+  "description": "Context-aware intelligent healthcare, medicine analysis, report tracking, and emergency coordination platform for visually impaired and standard users.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#171E57",
+  "icons": [
+    {
+      "src": "images/medichain-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "images/medichain-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
