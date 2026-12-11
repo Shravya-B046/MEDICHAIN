@@ -224,6 +224,10 @@
         activeSpeechToken++;
         isSpeakingSequence = false;
         clearSpeechKeepAlive();
+        if (lastSpokenTimeout) {
+            clearTimeout(lastSpokenTimeout);
+            lastSpokenTimeout = null;
+        }
         if (typeof global.stopSpeaking === "function") {
             try { global.stopSpeaking(); } catch (e) { }
         }
@@ -711,11 +715,38 @@
         var lower = raw.toLowerCase().replace(/[.,!?]+$/g, "").trim();
         if (!lower) return false;
 
-        // 1. Stop / Silence command
-        if (/^(stop|quiet|silence|mute|cancel|stop speaking|be quiet)$/.test(lower)) {
+        // 1. Stop / Silence command (works whether spoken alone or phrased naturally)
+        var isMedicalStopQuestion = /\b(bleeding|cough|coughing|pain|vomiting|fever|diarrhea|sneezing|itching|smoking|drinking|medicine|pill|tablet|taking)\b/.test(lower);
+        if (!isMedicalStopQuestion && (
+            /^(stop(\s+(that|it|this|now|please|talking|speaking|reading|voice|guide|audio|sound))?|please\s+stop(\s+(talking|speaking|reading|voice|guide))?|quiet|silence|mute|cancel(\s+(speech|reading|voice))?|be\s+quiet|shut\s+up|hush|pause)$/.test(lower) ||
+            /\b(stop\s+(talking|speaking|reading|voice|the\s+voice|this\s+voice|guide|the\s+guide|reading\s+out|out\s+loud))\b/.test(lower)
+        )) {
             stopAllSpeech();
             playTone("nav");
+            showA11yStatus("⏹️ Voice stopped. Press Spacebar anytime to speak.");
             speakText("Stopped.");
+            return true;
+        }
+
+        // 1b. Voice Scroll Commands
+        if (/^(scroll\s+down|page\s+down|go\s+down)$/.test(lower)) {
+            window.scrollBy({ top: Math.round(window.innerHeight * 0.75), behavior: "smooth" });
+            playTone("nav");
+            return true;
+        }
+        if (/^(scroll\s+up|page\s+up|go\s+up)$/.test(lower)) {
+            window.scrollBy({ top: -Math.round(window.innerHeight * 0.75), behavior: "smooth" });
+            playTone("nav");
+            return true;
+        }
+        if (/^(go\s+to\s+top|scroll\s+to\s+top|top\s+of\s+page)$/.test(lower)) {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            playTone("nav");
+            return true;
+        }
+        if (/^(go\s+to\s+bottom|scroll\s+to\s+bottom|bottom\s+of\s+page)$/.test(lower)) {
+            window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+            playTone("nav");
             return true;
         }
 
@@ -1248,7 +1279,7 @@
         }
 
         if (currentKey === "assistant") {
-            if (/^(upload|scan|attach|camera|add file|scan medicine)$/.test(lower) || /\b(scan medicine|upload image|attach file)\b/.test(lower)) {
+            if (/^(upload|scan|attach|camera|add file|choose file|scan medicine)$/.test(lower) || /\b(scan medicine|upload image|upload file|attach file|add file|choose file)\b/.test(lower)) {
                 var fileInp = document.getElementById("assistantFileInput");
                 if (fileInp) {
                     playTone("success");
@@ -1313,6 +1344,7 @@
             activeVoiceRec.onresult = function (event) {
                 didGetResult = true;
                 isVoiceCapturing = false;
+                activeVoiceRec = null;
                 var transcript = event.results && event.results[0] && event.results[0][0]
                     ? event.results[0][0].transcript
                     : "";
@@ -1322,6 +1354,7 @@
             activeVoiceRec.onerror = function (err) {
                 didGetError = true;
                 isVoiceCapturing = false;
+                activeVoiceRec = null;
                 playTone("error");
                 if (err && err.error === "network") {
                     showA11yStatus("⚠️ Offline: Use Escape Menu / Read Page");
@@ -1337,6 +1370,7 @@
 
             activeVoiceRec.onend = function () {
                 isVoiceCapturing = false;
+                activeVoiceRec = null;
                 // Never go blank if microphone closed without capturing speech or triggering an error
                 if (!didGetResult && !didGetError) {
                     playTone("error");
@@ -1518,6 +1552,7 @@
                     m.addedNodes.forEach(function (node) {
                         if (node.nodeType === 1 && node.classList.contains("bot-message") && !node.classList.contains("chat-typing")) {
                             setTimeout(function () {
+                                if (isVoiceCapturing || !isAutoSpeakEnabled()) return;
                                 var btn = node.querySelector(".speak-aloud-btn");
                                 if (btn && typeof global.toggleSpeech === "function") {
                                     global.toggleSpeech(btn);
@@ -1611,8 +1646,10 @@
         window.addEventListener("keydown", function (e) {
             var active = document.activeElement;
             var tag = (active && active.tagName || "").toUpperCase();
-            var isTyping = (tag === "INPUT" && active.type !== "button" && active.type !== "submit" && active.type !== "file") ||
-                tag === "TEXTAREA" || tag === "SELECT";
+            var isTextControl = (tag === "INPUT" && active.type !== "button" && active.type !== "submit" && active.type !== "file" && active.type !== "checkbox" && active.type !== "radio") ||
+                tag === "TEXTAREA";
+            var hasTypedText = isTextControl && Boolean(active.value && active.value.trim().length > 0);
+            var isTyping = (isTextControl && hasTypedText) || tag === "SELECT";
 
             if (e.code === "Escape") {
                 if (global._a11yPendingExplorerAction) {
@@ -1659,16 +1696,15 @@
             }
 
             if (e.code === "Space" && !isTyping) {
-                if (tag === "BUTTON" || tag === "A") {
-                    // Let Enter click focused button, or if on toolbar Voice Command button, trigger voice
-                    if (active.getAttribute("onclick") && active.getAttribute("onclick").indexOf("startVoice") === -1) {
-                        return;
-                    }
+                if (tag === "INPUT" && (active.type === "checkbox" || active.type === "radio")) {
+                    return;
                 }
                 e.preventDefault();
+                e.stopPropagation();
+                if (e.repeat) return;
                 startSpacebarVoiceCommand();
             }
-        });
+        }, true);
 
         // Prevent native Spacebar keyup from opening OS File Explorer when focus is on <input type="file">
         window.addEventListener("keyup", function (e) {
@@ -1798,7 +1834,9 @@
             var hasPending = !!localStorage.getItem("medichain_pending_voice_query");
             if (!hasPending) {
                 setTimeout(function () {
-                    speakText(getPageGreeting(getCurrentPageKey()));
+                    if (!isVoiceCapturing) {
+                        speakText(getPageGreeting(getCurrentPageKey()));
+                    }
                 }, 220);
             } else if (navTab) {
                 sessionStorage.removeItem("medichain_navigated_tab");
