@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>AI Health Assistant | MEDICHAIN</title>
-    <link rel="stylesheet" href="css/style.css?v=11.0">
+    <link rel="stylesheet" href="css/style.css?v=13.0">
     <style>
         .speak-aloud-container {
             display: flex;
@@ -103,7 +103,7 @@
             <h4>MAIN MENU</h4>
 
             <ul>
-                <li><a href="index.html" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text">
+                <li><a href="dashboard.html" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text">
                             Dashboard</span></a></li>
                 <li><a href="assistant.html" class="active" title="AI Health Assistant"><span
                             class="nav-icon">🩺</span><span class="nav-text"> AI Health Assistant</span></a></li>
@@ -243,14 +243,20 @@
 
 
                 <!-- Image/File Attachment Preview Badge -->
-                <div id="imagePreviewContainer" style="display: none; padding: 10px 20px 0 20px; align-items: center; gap: 10px;">
-                    <div style="background: #e0f2fe; border: 2px solid #38bdf8; border-radius: 8px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: #0369a1; box-shadow: 0 2px 6px rgba(2,132,199,0.15);">
+                <div id="imagePreviewContainer"
+                    style="display: none; padding: 10px 20px 0 20px; align-items: center; gap: 10px;">
+                    <div
+                        style="background: #e0f2fe; border: 2px solid #38bdf8; border-radius: 8px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: #0369a1; box-shadow: 0 2px 6px rgba(2,132,199,0.15);">
                         <span id="previewThumb" style="font-size: 18px;">📎</span>
                         <div>
-                            <strong id="previewFileName" style="display: block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></strong>
-                            <span style="font-size: 11px; color: #0284c7;">File attached! Click 'Send' to analyze with MEDICHAIN AI</span>
+                            <strong id="previewFileName"
+                                style="display: block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></strong>
+                            <span style="font-size: 11px; color: #0284c7;">File attached! Click 'Send' to analyze with
+                                MEDICHAIN AI</span>
                         </div>
-                        <button type="button" onclick="clearSelectedImage()" style="background: #bae6fd; border: none; color: #0369a1; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; font-size: 14px; font-weight: bold; line-height: 24px; padding: 0; margin-left: 8px;" title="Remove attachment">✕</button>
+                        <button type="button" onclick="clearSelectedImage()"
+                            style="background: #bae6fd; border: none; color: #0369a1; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; font-size: 14px; font-weight: bold; line-height: 24px; padding: 0; margin-left: 8px;"
+                            title="Remove attachment">✕</button>
                     </div>
                 </div>
 
@@ -261,14 +267,20 @@
                 </div>
 
                 <!-- Input -->
-                <div class="chat-input" style="align-items: center; display: flex; gap: 10px; background: #f8fafc; border-top: 2px solid #e2e8f0; padding: 14px 20px;">
+                <div class="chat-input"
+                    style="align-items: center; display: flex; gap: 10px; background: #f8fafc; border-top: 2px solid #e2e8f0; padding: 14px 20px;">
 
-                    <input type="file" id="assistantFileInput" accept="image/png,image/jpeg,image/jpg,image/webp,.pdf" style="display: none;" onchange="handleAssistantFileSelect(event)">
+                    <input type="file" id="assistantFileInput" accept="image/png,image/jpeg,image/jpg,image/webp,.pdf"
+                        style="display: none;" onchange="handleAssistantFileSelect(event)">
 
                     <div class="chat-input-wrapper">
                         <!-- Standard '+' Add File button inside left corner -->
-                        <button type="button" id="uploadBtn" class="chat-plus-btn" onclick="document.getElementById('assistantFileInput').click()" aria-label="Add File" title="Attach medicine image, packaging, or medical report (+)">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none; display: block;">
+                        <button type="button" id="uploadBtn" class="chat-plus-btn"
+                            onclick="document.getElementById('assistantFileInput').click()" aria-label="Add File"
+                            title="Attach medicine image, packaging, or medical report (+)">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"
+                                style="pointer-events: none; display: block;">
                                 <line x1="12" y1="5" x2="12" y2="19"></line>
                                 <line x1="5" y1="12" x2="19" y2="12"></line>
                             </svg>
@@ -290,7 +302,9 @@
                         </button>
                     </div>
 
-                    <button type="button" id="sendBtn" onclick="sendMessage()" style="padding: 12px 24px; background: #0e7490; color: white; border: none; border-radius: 24px; cursor: pointer; font-weight: 700; font-size: 15px; box-shadow: 0 2px 4px rgba(14,116,144,0.3); display: flex; align-items: center; gap: 6px; flex-shrink: 0;">Send ➤</button>
+                    <button type="button" id="sendBtn" onclick="sendMessage()"
+                        style="padding: 12px 24px; background: #0e7490; color: white; border: none; border-radius: 24px; cursor: pointer; font-weight: 700; font-size: 15px; box-shadow: 0 2px 4px rgba(14,116,144,0.3); display: flex; align-items: center; gap: 6px; flex-shrink: 0;">Send
+                        ➤</button>
 
                 </div>
 
@@ -303,6 +317,7 @@
     <!-- Core Scripts with Cache Buster -->
     <script src="js/api.js?v=20261121_live2"></script>
     <script src="js/script.js?v=20261121_live2"></script>
+    <script src="js/accessibility.js?v=2.1"></script>
 
     <!-- Embedded Fail-Safe Assistant Handler (Direct & Resilient) -->
     <script>
@@ -335,7 +350,7 @@
 
             if (file.type.startsWith("image/")) {
                 var reader = new FileReader();
-                reader.onload = function(evt) {
+                reader.onload = function (evt) {
                     selectedAssistantFileDataUrl = evt.target.result;
                 };
                 reader.readAsDataURL(file);
@@ -473,6 +488,20 @@
 
             if (input) input.value = "";
             clearSelectedImage();
+
+            // Handle global website commands, logout, location checks, & website-question navigation in chat
+            if (!fileToUpload && question && window.MedichainA11y && typeof window.MedichainA11y.handleGlobalCommand === "function") {
+                var cmdResult = window.MedichainA11y.handleGlobalCommand(question, { allowSamePageNotice: false });
+                if (cmdResult) {
+                    var replyText = (typeof cmdResult === "object" && cmdResult.message) ? cmdResult.message : "✓ Command executed.";
+                    var cmdMsg = document.createElement("div");
+                    cmdMsg.className = "message bot-message";
+                    cmdMsg.innerHTML = '<p><strong>' + escapeHtml(replyText) + '</strong></p>';
+                    chatMessages.appendChild(cmdMsg);
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                    return;
+                }
+            }
 
             if (sendBtn) sendBtn.disabled = true;
             chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -757,22 +786,35 @@
             var voices = window.speechSynthesis.getVoices();
             if (!voices || !voices.length) return null;
 
-            // 1. Try matching target language if requested (e.g. "en-IN")
-            if (targetLang) {
-                var langLower = targetLang.toLowerCase();
-                var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
-                if (exact) return exact;
+            var langLower = (targetLang || "en-IN").toLowerCase();
+            var indianNames = ["heera", "ravi", "neerja", "prabhat", "veena", "rishi", "india", "indian"];
 
-                var prefix = langLower.split("-")[0];
+            // 1. Exact regional voice match (e.g. "en-IN", "kn-IN", "hi-IN", "mr-IN")
+            var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
+            if (exact) return exact;
+
+            // 2. Prefer Indian English voices (Microsoft Heera / Ravi / Google English India)
+            var indianVoice = voices.find(function (v) {
+                var vl = (v.lang || "").toLowerCase();
+                var vn = (v.name || "").toLowerCase();
+                return vl === "en-in" || vl === "en_in" || indianNames.some(function (n) { return vn.indexOf(n) !== -1; });
+            });
+
+            var prefix = langLower.split("-")[0];
+            if (prefix !== "en") {
                 var prefixMatch = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith(prefix); });
                 if (prefixMatch) return prefixMatch;
             }
 
-            // 2. Default to English voice (Microsoft David, Zira, Mark, Google US English)
+            if (indianVoice) return indianVoice;
+
+            // 3. Fallback to UK English, then general English
+            var gbVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === "en-gb"; });
+            if (gbVoice) return gbVoice;
+
             var enVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith("en"); });
             if (enVoice) return enVoice;
 
-            // 3. Fallback to first available system voice
             return voices[0] || null;
         }
 
@@ -842,23 +884,33 @@
         }
 
         function playViaSpeechSynthesis(textToSpeak, btn) {
+            if (window.MedichainA11y && typeof window.MedichainA11y.speak === "function") {
+                var targetLang = (languageConfig[currentLanguage] && languageConfig[currentLanguage].speechLang) || "en-IN";
+                window.MedichainA11y.speak(textToSpeak, {
+                    lang: targetLang,
+                    onDone: function () {
+                        if (activeSpeakingBtn === btn) stopSpeaking();
+                    }
+                });
+                return;
+            }
             if (!("speechSynthesis" in window)) {
                 stopSpeaking();
                 return;
             }
-            var targetLang = (languageConfig[currentLanguage] && languageConfig[currentLanguage].speechLang) || "en-US";
+            var targetLang = (languageConfig[currentLanguage] && languageConfig[currentLanguage].speechLang) || "en-IN";
             var bestVoice = getBestVoice(targetLang);
 
             var utterance = new SpeechSynthesisUtterance(textToSpeak);
             utterance.volume = 1.0;
-            utterance.rate = 1.0;
+            utterance.rate = 0.83;
             utterance.pitch = 1.0;
 
             if (bestVoice) {
                 utterance.voice = bestVoice;
                 utterance.lang = bestVoice.lang;
             } else {
-                utterance.lang = "en-US";
+                utterance.lang = "en-IN";
             }
 
             utterance.onend = function () {
@@ -1101,15 +1153,20 @@
             if (typeof navigator.onLine !== "undefined" && !navigator.onLine) {
                 updateVoiceState(false);
                 showVoiceStatus("⚠️ <strong>Internet required:</strong> Google Chrome speech recognition requires an active internet connection to Google Speech servers.", true);
-                alert("Internet connection required for Speech-to-Text.\n\nGoogle Chrome sends audio to Google's cloud speech recognition engine to transcribe text. Your computer appears to be offline. Please connect        rnet (Wi-Fi or             the microphone.");
+                alert("Internet connection required for Speech-to-Text.\n\nGoogle Chrome sends audio to Google's cloud speech recognition engine to transcribe text. Your computer appears to be offline. Please connect to Wi-Fi/Internet and try the microphone again.");
+                return;
             }
 
-            try                f(voiceRecogni                        { ition.abort(); }                           }
+            try {
+                if (voiceRecognition) { voiceRecognition.abort(); }
+            } catch (e) { }
 
-                voic                peechRecognition();
-        ion.continuous = tru                    Recognition.int
-        ar = languageConcurruage] || languageConfig["en"];
-        voiceRecognition.lang = (activeConfig && activeConfig.speechLang) ? activeConfig.speechLang : "en-US";
+            try {
+                voiceRecognition = new SpeechRecognition();
+            voiceRecognition.continuous = true;
+            voiceRecognition.interimResults = true;
+            var activeConfig = languageConfig[currentLanguage] || languageConfig["en"];
+            voiceRecognition.lang = (activeConfig && activeConfig.speechLang) ? activeConfig.speechLang : "en-IN";
 
         voiceRecognition.onstart = function () {
             isVoiceListening = true;
@@ -1155,7 +1212,7 @@
                 showVoiceStatus("⚠️ <strong>No microphone detected:</strong> Please check your microphone connection in Windows sound settings.", true);
             } else if (event.error === "language-not-supported") {
                 try {
-                    voiceRecognition.lang = "en-US";
+                    voiceRecognition.lang = "en-IN";
                     voiceRecognition.start();
                 } catch (e) { }
             } else {
@@ -1265,21 +1322,6 @@
         } else {
             initPage();
         }
-        if (sendBtn) {
-            sendBtn.onclick = function (e) {
-                e.preventDefault();
-                sendMessage();
-            };
-        }
-        if (userInput) {
-            userInput.onkeydown = function (e) {
-                if (e.key === "Enter") {
-                    e.preventDefault();
-                    sendMessage();
-                }
-            };
-        }
-        });
     </script>
 
 </body>

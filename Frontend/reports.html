@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Report Analysis | MEDICHAIN</title>
-    <link rel="stylesheet" href="css/style.css?v=10.0">
+    <link rel="stylesheet" href="css/style.css?v=13.0">
     <script>
         (function () {
             var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
@@ -31,7 +31,7 @@
             <h4>MAIN MENU</h4>
 
             <ul>
-                <li><a href="index.html" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text">
+                <li><a href="dashboard.html" title="Dashboard"><span class="nav-icon">🏠</span><span class="nav-text">
                             Dashboard</span></a></li>
                 <li><a href="assistant.html" title="AI Health Assistant"><span class="nav-icon">🩺</span><span
                             class="nav-text"> AI Health Assistant</span></a></li>
@@ -64,7 +64,8 @@
                 </div>
             </header>
 
-            <section class="welcome" style="background: linear-gradient(to right, #171E57 0%, #24338F 25%, #2F5CA3 50%, #3B8DAE 75%, #2EBFB7 100%) !important; color: white !important;">
+            <section class="welcome"
+                style="background: linear-gradient(to right, #171E57 0%, #24338F 25%, #2F5CA3 50%, #3B8DAE 75%, #2EBFB7 100%) !important; color: white !important;">
                 <h1>Medical Report Analysis</h1>
                 <p>Upload a medical report to prepare a preliminary summary for review.</p>
             </section>
@@ -76,15 +77,26 @@
                 <br>
 
                 <input type="file" id="reportFile" accept=".pdf,.jpg,.jpeg,.png"
+                    aria-label="Choose medical report file from File Explorer. Press Enter to browse, or press O for files and F for folder."
                     onchange="handleReportFileSelect(this)">
+                <input type="file" id="reportFolderFallback" webkitdirectory multiple style="display:none;"
+                    onchange="handleFolderFallbackSelect(this)">
 
                 <br><br>
 
-                <button type="button" id="analyzeBtn" onclick="analyzeReport()">
-                    Analyze Report
-                </button>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                    <button type="button" id="analyzeBtn" onclick="analyzeReport()">
+                        Analyze Report
+                    </button>
+                    <button type="button" id="browseExplorerBtn" onclick="openReportsFileExplorer(true, true)"
+                        style="background: #0f766e;"
+                        aria-label="Open File Explorer to select reports folder for voice selection">
+                        📁 Browse Reports Folder
+                    </button>
+                </div>
 
                 <p id="fileMessage" style="margin-top: 10px; font-weight: 500;"></p>
+                <div id="voiceReportLibrary" style="display: none; margin-top: 14px;" aria-live="polite"></div>
             </section>
 
             <br>
@@ -101,7 +113,385 @@
 
     <script src="js/api.js?v=20261118"></script>
     <script src="js/script.js?v=11.0"></script>
+    <script src="js/accessibility.js?v=2.1"></script>
     <script>
+        var _voiceReportsList = [];
+        var _savedDirHandle = null;
+        var _suppressNextSelectSpeech = false;
+
+        function speakReportMsg(msg) {
+            if (window.MedichainA11y && window.MedichainA11y.isAccessible && window.MedichainA11y.isAccessible()) {
+                window.MedichainA11y.speak(msg);
+            }
+        }
+
+        function openReportsDb() {
+            return new Promise(function (resolve, reject) {
+                if (!window.indexedDB) {
+                    reject(new Error("IndexedDB unavailable"));
+                    return;
+                }
+                var req = indexedDB.open("medichain_reports_fs", 1);
+                req.onupgradeneeded = function (e) {
+                    var db = e.target.result;
+                    if (!db.objectStoreNames.contains("handles")) {
+                        db.createObjectStore("handles");
+                    }
+                };
+                req.onsuccess = function (e) { resolve(e.target.result); };
+                req.onerror = function (e) { reject(e.target.error); };
+            });
+        }
+
+        async function saveDirectoryHandle(handle) {
+            try {
+                var db = await openReportsDb();
+                var tx = db.transaction("handles", "readwrite");
+                tx.objectStore("handles").put(handle, "reports_dir");
+            } catch (e) { }
+        }
+
+        async function loadSavedDirectoryHandle() {
+            try {
+                var db = await openReportsDb();
+                return await new Promise(function (resolve) {
+                    var tx = db.transaction("handles", "readonly");
+                    var req = tx.objectStore("handles").get("reports_dir");
+                    req.onsuccess = function () { resolve(req.result || null); };
+                    req.onerror = function () { resolve(null); };
+                });
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function isSupportedReportName(name) {
+            var ext = (name || "").split(".").pop().toLowerCase();
+            return ["pdf", "png", "jpg", "jpeg"].indexOf(ext) !== -1;
+        }
+
+        async function readReportsFromDirectoryHandle(dirHandle) {
+            var entries = [];
+            async function scanDir(handle, depth) {
+                for await (var entry of handle.values()) {
+                    if (entries.length >= 100) break;
+                    if (entry.kind === "file" && isSupportedReportName(entry.name)) {
+                        entries.push({ name: entry.name, handle: entry, file: null });
+                    } else if (entry.kind === "directory" && depth < 1) {
+                        try { await scanDir(entry, depth + 1); } catch (e) { }
+                    }
+                }
+            }
+            await scanDir(dirHandle, 0);
+            entries.sort(function (a, b) { return a.name.localeCompare(b.name); });
+            return entries;
+        }
+
+        function renderVoiceReportLibrary(activeFileName) {
+            var box = document.getElementById("voiceReportLibrary");
+            if (!box) return;
+            if (!_voiceReportsList.length) {
+                box.style.display = "none";
+                box.innerHTML = "";
+                return;
+            }
+            box.style.display = "block";
+            var itemsHtml = _voiceReportsList.slice(0, 20).map(function (item, idx) {
+                var isSelected = activeFileName && item.name === activeFileName;
+                var border = isSelected ? "2px solid #0284c7" : "1px solid #cbd5e1";
+                var bg = isSelected ? "#e0f2fe" : "#f8fafc";
+                return '<button type="button" onclick="selectReportByIndex(' + idx + ')" ' +
+                    'style="text-align:left;padding:8px 12px;border-radius:8px;border:' + border + ';background:' + bg + ';color:#0f172a;cursor:pointer;font-size:13px;font-weight:' + (isSelected ? '700' : '500') + ';">' +
+                    (idx + 1) + '. ' + escapeHtml(item.name) + (isSelected ? ' ✓ Selected' : '') +
+                    '</button>';
+            }).join("");
+
+            box.innerHTML =
+                '<div style="font-size:13px;font-weight:700;margin-bottom:8px;color:#0f4c81;">' +
+                '📂 Loaded Reports (' + _voiceReportsList.length + ') — Say "Select [report name]", or use Up/Down arrows & Enter:' +
+                '</div>' +
+                '<div id="voiceReportButtons" style="display:grid;gap:6px;max-height:220px;overflow-y:auto;">' + itemsHtml + '</div>';
+
+            var listContainer = document.getElementById("voiceReportButtons");
+            if (listContainer) {
+                listContainer.addEventListener("keydown", function (e) {
+                    var btns = Array.prototype.slice.call(listContainer.querySelectorAll("button"));
+                    var idx = btns.indexOf(document.activeElement);
+                    if (idx === -1) return;
+                    if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        btns[(idx + 1) % btns.length].focus();
+                    } else if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        btns[(idx - 1 + btns.length) % btns.length].focus();
+                    }
+                });
+            }
+        }
+
+        async function assignFileToReportInput(fileObj, suppressSpeech) {
+            var fileInput = document.getElementById("reportFile");
+            if (!fileInput || !fileObj) return false;
+            try {
+                var dt = new DataTransfer();
+                dt.items.add(fileObj);
+                fileInput.files = dt.files;
+            } catch (e) {
+                return false;
+            }
+            _suppressNextSelectSpeech = !!suppressSpeech;
+            handleReportFileSelect(fileInput);
+            _suppressNextSelectSpeech = false;
+            renderVoiceReportLibrary(fileObj.name);
+            return true;
+        }
+
+        async function selectReportByIndex(idx, alsoAnalyze) {
+            var item = _voiceReportsList[idx];
+            if (!item) return false;
+            try {
+                var fileObj = item.file || (item.handle ? await item.handle.getFile() : null);
+                if (!fileObj) return false;
+                item.file = fileObj;
+                await assignFileToReportInput(fileObj, true);
+                var cleanName = fileObj.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+                if (alsoAnalyze) {
+                    speakReportMsg("Selected " + cleanName + ". Starting report analysis now.");
+                    analyzeReport();
+                } else {
+                    speakReportMsg("Selected " + cleanName + ". Say Analyze Report to scan it.");
+                }
+                return true;
+            } catch (e) {
+                speakReportMsg("Could not read the selected report file. Press Spacebar once to reconnect your folder.");
+                return false;
+            }
+        }
+
+        async function selectReportByVoice(rawTranscript, alsoAnalyze) {
+            var raw = (rawTranscript || "").trim();
+            var lower = raw.toLowerCase().replace(/[.,!?]+$/g, "").trim();
+
+            if (!_voiceReportsList.length && _savedDirHandle) {
+                try {
+                    var perm = await _savedDirHandle.queryPermission({ mode: "read" });
+                    if (perm === "granted") {
+                        _voiceReportsList = await readReportsFromDirectoryHandle(_savedDirHandle);
+                        renderVoiceReportLibrary();
+                    }
+                } catch (e) { }
+            }
+
+            if (!_voiceReportsList.length) {
+                window._a11yPendingExplorerAction = _savedDirHandle ? "reconnect" : "folder";
+                speakReportMsg(
+                    _savedDirHandle
+                        ? "Press Spacebar once right now to reconnect your reports folder in File Explorer."
+                        : "Press Spacebar once right now to open File Explorer and choose your reports folder or files."
+                );
+                return false;
+            }
+
+            // 1. Check ordinal/number selection ("first report", "report 2", "second", "last")
+            var idx = -1;
+            if (/\b(first|1st|one)\b/.test(lower)) idx = 0;
+            else if (/\b(second|2nd|two)\b/.test(lower)) idx = 1;
+            else if (/\b(third|3rd|three)\b/.test(lower)) idx = 2;
+            else if (/\b(fourth|4th|four)\b/.test(lower)) idx = 3;
+            else if (/\b(fifth|5th|five)\b/.test(lower)) idx = 4;
+            else if (/\blast\b/.test(lower)) idx = _voiceReportsList.length - 1;
+            else {
+                var numMatch = lower.match(/\b(\d+)\b/);
+                if (numMatch) {
+                    var parsedIdx = parseInt(numMatch[1], 10) - 1;
+                    if (parsedIdx >= 0 && parsedIdx < _voiceReportsList.length) idx = parsedIdx;
+                }
+            }
+
+            // 2. Fuzzy filename token matching
+            if (idx === -1) {
+                var stopWords = ["select", "choose", "pick", "open", "scan", "analyze", "analyse", "my", "the", "a", "an", "file", "report", "document", "please", "particular", "called", "named", "pdf", "jpg", "jpeg", "png"];
+                var queryTokens = lower.replace(/[_.-]+/g, " ").split(/\s+/).filter(function (t) {
+                    return t && stopWords.indexOf(t) === -1;
+                });
+                var joinedQuery = queryTokens.join(" ");
+
+                var bestScore = 0;
+                var bestIdx = -1;
+                for (var i = 0; i < _voiceReportsList.length; i++) {
+                    var normName = _voiceReportsList[i].name.toLowerCase().replace(/\.[^.]+$/, "").replace(/[_.-]+/g, " ");
+                    var score = 0;
+                    if (joinedQuery && normName.indexOf(joinedQuery) !== -1) {
+                        score += 100 + joinedQuery.length;
+                    }
+                    for (var q = 0; q < queryTokens.length; q++) {
+                        if (normName.indexOf(queryTokens[q]) !== -1) {
+                            score += 20 + queryTokens[q].length;
+                        }
+                    }
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestIdx = i;
+                    }
+                }
+                if (bestScore > 0) idx = bestIdx;
+            }
+
+            if (idx >= 0 && idx < _voiceReportsList.length) {
+                return await selectReportByIndex(idx, alsoAnalyze);
+            }
+
+            var preview = _voiceReportsList.slice(0, 5).map(function (r, n) {
+                return (n + 1) + ": " + r.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+            }).join(", ");
+            speakReportMsg("I could not match that report name. Loaded reports are " + preview + ". Press Spacebar and say select followed by the report name or number.");
+            return false;
+        }
+
+        function handleFolderFallbackSelect(input) {
+            if (!input || !input.files || !input.files.length) return;
+            var picked = Array.prototype.slice.call(input.files).filter(function (f) { return isSupportedReportName(f.name); });
+            picked.sort(function (a, b) { return a.name.localeCompare(b.name); });
+            _voiceReportsList = picked.slice(0, 100).map(function (f) { return { name: f.name, file: f, handle: null }; });
+            renderVoiceReportLibrary();
+            if (!_voiceReportsList.length) {
+                speakReportMsg("No PDF, JPG, or PNG reports found in that folder.");
+                return;
+            }
+            if (_voiceReportsList.length === 1) {
+                selectReportByIndex(0, false);
+                return;
+            }
+            var firstFew = _voiceReportsList.slice(0, 4).map(function (r, i) {
+                return (i + 1) + ", " + r.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+            }).join(". ");
+            speakReportMsg("Found " + _voiceReportsList.length + " reports. " + firstFew + ". Press Spacebar and say select followed by the report name or number.");
+        }
+
+        function listVoiceReports() {
+            if (!_voiceReportsList.length) {
+                window._a11yPendingExplorerAction = _savedDirHandle ? "reconnect" : "folder";
+                speakReportMsg("No reports loaded yet. Press Spacebar once to open File Explorer.");
+                return;
+            }
+            var firstFew = _voiceReportsList.slice(0, 5).map(function (r, i) {
+                return (i + 1) + ", " + r.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+            }).join(". ");
+            speakReportMsg("You have " + _voiceReportsList.length + " reports: " + firstFew + ". Press Spacebar and say select followed by the report name or number.");
+        }
+
+        async function openReportsFileExplorer(preferFolder, fromUserGesture) {
+            // Reconnect saved folder handle if requested
+            if (window._a11yPendingExplorerAction === "reconnect" && _savedDirHandle) {
+                window._a11yPendingExplorerAction = null;
+            }
+            if (_savedDirHandle && preferFolder && fromUserGesture) {
+                try {
+                    var permCheck = await _savedDirHandle.queryPermission({ mode: "read" });
+                    if (permCheck === "prompt") {
+                        var granted = await _savedDirHandle.requestPermission({ mode: "read" });
+                        if (granted === "granted") {
+                            _voiceReportsList = await readReportsFromDirectoryHandle(_savedDirHandle);
+                            renderVoiceReportLibrary();
+                            listVoiceReports();
+                            return true;
+                        }
+                    }
+                } catch (e) { }
+            }
+
+            if (!fromUserGesture && navigator.userActivation && !navigator.userActivation.isActive) {
+                window._a11yPendingExplorerAction = preferFolder ? "folder" : "files";
+                speakReportMsg("Press Spacebar once right now to open File Explorer.");
+                return false;
+            }
+
+            try {
+                if (preferFolder && typeof window.showDirectoryPicker === "function") {
+                    var dirHandle = await window.showDirectoryPicker({ mode: "read" });
+                    _savedDirHandle = dirHandle;
+                    await saveDirectoryHandle(dirHandle);
+                    _voiceReportsList = await readReportsFromDirectoryHandle(dirHandle);
+                    renderVoiceReportLibrary();
+                    if (!_voiceReportsList.length) {
+                        speakReportMsg("No PDF, JPG, or PNG reports found in that folder.");
+                    } else if (_voiceReportsList.length === 1) {
+                        await selectReportByIndex(0, false);
+                    } else {
+                        listVoiceReports();
+                    }
+                    return true;
+                }
+
+                if (!preferFolder && typeof window.showOpenFilePicker === "function") {
+                    var handles = await window.showOpenFilePicker({
+                        multiple: true,
+                        types: [{
+                            description: "Medical Reports (PDF, PNG, JPG)",
+                            accept: {
+                                "application/pdf": [".pdf"],
+                                "image/png": [".png"],
+                                "image/jpeg": [".jpg", ".jpeg"]
+                            }
+                        }]
+                    });
+                    if (!handles || !handles.length) return false;
+                    var loaded = [];
+                    for (var i = 0; i < handles.length; i++) {
+                        loaded.push({ name: handles[i].name, handle: handles[i], file: null });
+                    }
+                    _voiceReportsList = loaded;
+                    renderVoiceReportLibrary();
+                    if (loaded.length === 1) {
+                        await selectReportByIndex(0, false);
+                    } else {
+                        listVoiceReports();
+                    }
+                    return true;
+                }
+
+                // Fallback for browsers without File System Access API
+                var fallbackEl = preferFolder
+                    ? document.getElementById("reportFolderFallback")
+                    : document.getElementById("reportFile");
+                if (fallbackEl) {
+                    fallbackEl.click();
+                    return true;
+                }
+            } catch (err) {
+                if (err && err.name === "AbortError") {
+                    speakReportMsg("File Explorer closed.");
+                    return false;
+                }
+                if (err && err.name === "SecurityError") {
+                    window._a11yPendingExplorerAction = preferFolder ? "folder" : "files";
+                    speakReportMsg("Press Spacebar once right now to open File Explorer.");
+                    return false;
+                }
+            }
+            return false;
+        }
+
+        document.addEventListener("DOMContentLoaded", async function () {
+            var handle = await loadSavedDirectoryHandle();
+            if (handle) {
+                _savedDirHandle = handle;
+                try {
+                    var perm = await handle.queryPermission({ mode: "read" });
+                    if (perm === "granted") {
+                        _voiceReportsList = await readReportsFromDirectoryHandle(handle);
+                        renderVoiceReportLibrary();
+                    }
+                } catch (e) { }
+            }
+        });
+
+        window.openReportsFileExplorer = openReportsFileExplorer;
+        window.selectReportByVoice = selectReportByVoice;
+        window.selectReportByIndex = selectReportByIndex;
+        window.handleFolderFallbackSelect = handleFolderFallbackSelect;
+        window.listVoiceReports = listVoiceReports;
+
         function handleReportFileSelect(input) {
             var fileMessage = document.getElementById("fileMessage");
             if (!input || !input.files || !input.files.length) {
@@ -115,6 +505,9 @@
                 if (fileMessage) {
                     fileMessage.innerHTML = "<span style='color: #b91c1c;'>⚠️ Unsupported format '." + escapeHtml(ext) + "'. Please choose PDF, PNG, or JPG.</span>";
                 }
+                if (!_suppressNextSelectSpeech) {
+                    speakReportMsg("Unsupported file format. Please choose PDF, PNG, or JPG.");
+                }
                 return;
             }
             var nonHealthKeywords = [
@@ -126,10 +519,20 @@
             var isObviousNonHealth = nonHealthKeywords.some(function (k) { return fNameLower.indexOf(k) !== -1; });
             if (isObviousNonHealth && fileMessage) {
                 fileMessage.innerHTML = "<span style='color: #c2410c;'>⚠️ <strong>Notice:</strong> I am only scanning reports related to health. Non-health files will not be processed.</span>";
+                if (!_suppressNextSelectSpeech) {
+                    speakReportMsg("Notice: I am only scanning reports related to health.");
+                }
                 return;
+            }
+            if (!_voiceReportsList.some(function (r) { return r.name === file.name; })) {
+                _voiceReportsList.unshift({ name: file.name, file: file, handle: null });
+                renderVoiceReportLibrary(file.name);
             }
             if (fileMessage) {
                 fileMessage.innerHTML = "<span style='color: #0369a1;'>📄 Ready to analyze: <strong>" + escapeHtml(file.name) + "</strong> (" + (file.size / 1024).toFixed(1) + " KB)</span>";
+            }
+            if (!_suppressNextSelectSpeech) {
+                speakReportMsg("Selected " + file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ") + ". Say Analyze Report to scan it.");
             }
         }
 
@@ -363,7 +766,7 @@
 
         <div class="speak-aloud-container" style="margin-top: 15px; padding-top: 10px; border-top: 1px solid #e2e8f0;">
             <button type="button" class="speak-aloud-btn" onclick="toggleSpeech(this)"
-                data-speech-text="${escapeHtml((responseData.key_observations || []).map(function(o){ return o.replace(/[*_#`]/g, ''); }).join('. ') + '. ' + (responseData.suggested_questions_for_doctor || []).join('. '))}"
+                data-speech-text="${escapeHtml((responseData.key_observations || []).map(function (o) { return o.replace(/[*_#`]/g, ''); }).join('. ') + '. ' + (responseData.suggested_questions_for_doctor || []).join('. '))}"
                 title="Listen to report summary (Text to Speech)" aria-label="Speak report summary out loud">
                 <span>🔊</span> <span>Speak Out Loud</span>
             </button>

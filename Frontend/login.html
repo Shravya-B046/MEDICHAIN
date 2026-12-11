@@ -1,338 +1,1097 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MEDICHAIN | Sign In</title>
     <link rel="stylesheet" href="css/style.css?v=10.0">
+    <style>
+        .mode-status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 8px 12px;
+            margin-bottom: 18px;
+            font-size: 12.5px;
+        }
+
+        .mode-status-bar a {
+            color: #0369a1;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .mode-status-bar a:hover {
+            text-decoration: underline;
+        }
+
+        body.a11y-login {
+            background: #0b1120 !important;
+            color: #f8fafc !important;
+        }
+
+        body.a11y-login .auth-card {
+            background: #111827 !important;
+            border: 2px solid #facc15 !important;
+            color: #f8fafc !important;
+        }
+
+        body.a11y-login .auth-header h2,
+        body.a11y-login .role-label,
+        body.a11y-login label,
+        body.a11y-login .auth-header .logo {
+            color: #ffffff !important;
+        }
+
+        body.a11y-login .auth-header p,
+        body.a11y-login .auth-footer p {
+            color: #e2e8f0 !important;
+        }
+
+        body.a11y-login .mode-status-bar {
+            background: #1e293b !important;
+            border-color: #facc15 !important;
+            color: #fde047 !important;
+        }
+
+        body.a11y-login .mode-status-bar a {
+            color: #38bdf8 !important;
+        }
+
+        body.a11y-login input[type="email"],
+        body.a11y-login input[type="password"] {
+            background: #0f172a !important;
+            color: #ffffff !important;
+            border: 2px solid #94a3b8 !important;
+        }
+
+        body.a11y-login :focus-visible {
+            outline: 3px solid #facc15 !important;
+            outline-offset: 2px;
+        }
+
+        /* Personalized Voice Sign-In Panel (shown only in Accessibility Mode) */
+        .voice-auth-panel {
+            display: none;
+            background: #0f172a;
+            border: 2px solid #facc15;
+            border-radius: 14px;
+            padding: 18px 16px;
+            margin-bottom: 20px;
+            color: #ffffff;
+        }
+
+        body.a11y-login .voice-auth-panel {
+            display: block;
+            margin-bottom: 0;
+        }
+
+        body.a11y-login .role-selector-container,
+        body.a11y-login #loginForm,
+        body.a11y-login .auth-footer {
+            display: none !important;
+        }
+
+        .voice-auth-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .voice-auth-header h3 {
+            margin: 0;
+            font-size: 16px;
+            color: #fde047;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .voice-step-pill {
+            font-size: 11px;
+            font-weight: 700;
+            background: rgba(250, 204, 21, 0.16);
+            color: #fde047;
+            border: 1px solid rgba(250, 204, 21, 0.45);
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+
+        .voice-status-box {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 11px 12px;
+            font-size: 13.5px;
+            line-height: 1.45;
+            color: #f8fafc;
+            margin-bottom: 12px;
+        }
+
+        .voice-status-box.listening {
+            border-color: #38bdf8;
+            background: #0c4a6e;
+        }
+
+        .voice-status-box.confirming {
+            border-color: #22c55e;
+            background: #14532d;
+        }
+
+        .voice-status-box.error {
+            border-color: #f87171;
+            background: #7f1d1d;
+            color: #fee2e2;
+        }
+
+        body.a11y-login .quick-demo-btn {
+            display: none !important;
+        }
+
+        .voice-captured-box {
+            display: none;
+            background: #1e293b;
+            border: 1.5px solid #4ade80;
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+
+        .voice-captured-label {
+            font-size: 11.5px;
+            color: #86efac;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .voice-captured-value {
+            font-size: 18px;
+            font-weight: 800;
+            color: #ffffff;
+            word-break: break-word;
+        }
+
+        .voice-btn-primary {
+            width: 100%;
+            padding: 13px 14px;
+            border-radius: 10px;
+            border: none;
+            background: #facc15;
+            color: #0b1120;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .voice-btn-primary:hover {
+            background: #fde047;
+        }
+
+        .voice-confirm-row {
+            display: none;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .voice-btn-confirm {
+            padding: 12px 10px;
+            border-radius: 10px;
+            border: none;
+            background: #22c55e;
+            color: #052e16;
+            font-size: 14px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .voice-btn-retry {
+            padding: 12px 10px;
+            border-radius: 10px;
+            border: 1.5px solid #94a3b8;
+            background: #1e293b;
+            color: #f8fafc;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .voice-fallback-wrap {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px dashed #334155;
+        }
+
+        .voice-fallback-wrap label {
+            display: block;
+            font-size: 12px;
+            color: #cbd5e1 !important;
+            margin-bottom: 6px;
+        }
+
+        .voice-fallback-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .voice-fallback-row input {
+            flex: 1;
+            padding: 9px 10px;
+            border-radius: 8px;
+            background: #0b1120 !important;
+            color: #ffffff !important;
+            border: 1.5px solid #64748b !important;
+            font-size: 13.5px;
+        }
+
+        .voice-fallback-row button {
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: none;
+            background: #38bdf8;
+            color: #0b1120;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 13px;
+        }
+    </style>
 </head>
+
 <body class="auth-body">
 
-<div class="auth-wrapper">
-    <div class="auth-card">
-        
-        <!-- Header -->
-        <div class="auth-header">
-            <div class="logo">MEDI<span>CHAIN</span></div>
-            <h2>Healthcare Portal Login</h2>
-            <p id="portalDescription">Select your portal role to sign in</p>
-        </div>
+    <div class="auth-wrapper">
+        <div class="auth-card">
 
-        <!-- Role Selector Buttons (Patient, Doctor, Hospital Admin) -->
-        <div class="role-selector-container">
-            <label class="role-label">Select Your Role:</label>
-            <div class="role-selector-grid">
-                <button 
-                    type="button" 
-                    class="role-tab active" 
-                    id="roleTabPatient" 
-                    onclick="selectRole('patient')"
-                >
-                    <span class="role-icon">👤</span>
-                    <span class="role-name">Patient</span>
-                </button>
-                <button 
-                    type="button" 
-                    class="role-tab" 
-                    id="roleTabDoctor" 
-                    onclick="selectRole('doctor')"
-                >
-                    <span class="role-icon">🩺</span>
-                    <span class="role-name">Doctor</span>
-                </button>
-                <button 
-                    type="button" 
-                    class="role-tab" 
-                    id="roleTabAdmin" 
-                    onclick="selectRole('admin')"
-                >
-                    <span class="role-icon">🏥</span>
-                    <span class="role-name">Hospital Admin</span>
-                </button>
-            </div>
-
-            <!-- Role Status -->
-            <div class="role-info-badge" id="roleInfoBadge">
-                <div class="role-info-text">
-                    <span id="badgeIcon">👤</span>
-                    <span id="badgeText">Accessing: <strong>Patient Portal</strong></span>
+            <!-- Header -->
+            <div class="auth-header">
+                <div class="logo" style="justify-content: center;">
+                    <img src="images/medichain-logo.png" alt="MEDICHAIN Logo" class="brand-logo"
+                        style="width: 40px; height: 40px;">
+                    <span>MEDI<span style="color: #0d9488;">CHAIN</span></span>
                 </div>
+                <h2>Healthcare Portal Login</h2>
+                <p id="portalDescription">Select your portal role to sign in</p>
             </div>
-        </div>
 
-        <!-- Alert Notification Box -->
-        <div id="loginAlert" class="auth-alert" role="alert"></div>
+            <!-- Selected Mode Indicator -->
+            <div class="mode-status-bar" id="modeStatusBar">
+                <span id="activeModeLabel">🩺 Standard Experience</span>
+                <a href="index.html?choose=1">← Change Mode</a>
+            </div>
 
-        <!-- Login Form -->
-        <form id="loginForm" class="auth-form" onsubmit="handleLogin(event)" novalidate>
-            
-            <!-- Email Input -->
-            <div class="form-group">
-                <label for="email" id="emailLabel">Email Address</label>
-                <div class="input-container">
-                    <span class="input-icon">✉️</span>
-                    <input 
-                        type="email" 
-                        id="email" 
-                        name="email" 
-                        placeholder="patient@medichain.org" 
-                        required 
-                        autocomplete="email"
-                    >
+            <!-- Personalized Voice Authentication (Accessibility Mode Only) -->
+            <section class="voice-auth-panel" id="voiceLoginPanel" aria-label="Personalized Voice Sign In">
+                <div class="voice-auth-header">
+                    <h3><span aria-hidden="true">🎙️</span> Personalized Voice Sign-In</h3>
+                    <span class="voice-step-pill" id="voiceStepPill">Step 1: Speak</span>
                 </div>
-            </div>
 
-            <!-- Password Input -->
-            <div class="form-group">
-                <label for="password">Password</label>
-                <div class="input-container">
-                    <span class="input-icon">🔒</span>
-                    <input 
-                        type="password" 
-                        id="password" 
-                        name="password" 
-                        placeholder="Enter your password" 
-                        required 
-                        autocomplete="current-password"
-                    >
-                    <button 
-                        type="button" 
-                        class="toggle-password" 
-                        id="togglePassword" 
-                        onclick="togglePasswordVisibility()" 
-                        aria-label="Toggle password visibility"
-                        title="Show/Hide password"
-                    >
-                        👁️
+                <div class="voice-status-box" id="voiceLoginStatus" role="status" aria-live="assertive">
+                    Press <strong>SPACEBAR</strong> and speak your <strong>Full Name</strong> and <strong>10-digit Phone Number</strong> (both required).
+                </div>
+
+                <div class="voice-captured-box" id="voiceCapturedBox">
+                    <div class="voice-captured-label" id="voiceCapturedLabel">Verified Identity Details</div>
+                    <div class="voice-captured-value" id="voiceCapturedValue"></div>
+                </div>
+
+                <button type="button" id="btnStartVoiceAuth" class="voice-btn-primary"
+                    onclick="startVoiceIdentityCapture()"
+                    aria-label="Speak your name and 10-digit phone number to sign in, or press Spacebar">
+                    <span aria-hidden="true">🎙️</span>
+                    <span id="btnStartVoiceAuthText">Speak Name &amp; Phone (Spacebar)</span>
+                </button>
+
+                <div class="voice-confirm-row" id="voiceConfirmRow">
+                    <button type="button" id="btnConfirmVoiceAuth" class="voice-btn-confirm"
+                        onclick="confirmVoiceLogin()"
+                        aria-label="Confirm detected identity and sign in">
+                        ✓ Confirm (Spacebar)
+                    </button>
+                    <button type="button" id="btnRetryVoiceAuth" class="voice-btn-retry"
+                        onclick="retryVoiceLogin()"
+                        aria-label="Retry speaking your name or phone number">
+                        ↻ Start Over (Esc)
                     </button>
                 </div>
+
+                <div class="voice-fallback-wrap">
+                    <label for="voiceFallbackInput">Offline / No-Mic Fallback: Type Name &amp; 10-digit Indian Mobile (e.g. Ashwini 9845012398)</label>
+                    <div class="voice-fallback-row">
+                        <input type="text" id="voiceFallbackInput" placeholder="e.g. Ashwini 9845012398"
+                            onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitTypedVoiceIdentity(); }">
+                        <button type="button" onclick="submitTypedVoiceIdentity()">Verify</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Role Selector Buttons (Patient, Doctor, Hospital Admin) -->
+            <div class="role-selector-container">
+                <label class="role-label">Select Your Role:</label>
+                <div class="role-selector-grid">
+                    <button type="button" class="role-tab active" id="roleTabPatient" onclick="selectRole('patient')">
+                        <span class="role-icon">👤</span>
+                        <span class="role-name">Patient</span>
+                    </button>
+                    <button type="button" class="role-tab" id="roleTabDoctor" onclick="selectRole('doctor')">
+                        <span class="role-icon">🩺</span>
+                        <span class="role-name">Doctor</span>
+                    </button>
+                    <button type="button" class="role-tab" id="roleTabAdmin" onclick="selectRole('admin')">
+                        <span class="role-icon">🏥</span>
+                        <span class="role-name">Hospital Admin</span>
+                    </button>
+                </div>
+
+                <!-- Role Status -->
+                <div class="role-info-badge" id="roleInfoBadge">
+                    <div class="role-info-text">
+                        <span id="badgeIcon">👤</span>
+                        <span id="badgeText">Accessing: <strong>Patient Portal</strong></span>
+                    </div>
+                </div>
             </div>
 
-            <!-- Remember Me & Forgot Password -->
-            <div class="form-options">
-                <label class="remember-me">
-                    <input type="checkbox" id="rememberMe">
-                    <span>Remember me</span>
-                </label>
-                <a href="#" class="forgot-link" onclick="handleForgotPassword(event)">Forgot password?</a>
+            <!-- Alert Notification Box -->
+            <div id="loginAlert" class="auth-alert" role="alert"></div>
+
+            <!-- Login Form -->
+            <form id="loginForm" class="auth-form" onsubmit="handleLogin(event)" novalidate>
+
+                <!-- Email Input -->
+                <div class="form-group">
+                    <label for="email" id="emailLabel">Email Address</label>
+                    <div class="input-container">
+                        <span class="input-icon">✉️</span>
+                        <input type="email" id="email" name="email" placeholder="patient@medichain.org" required
+                            autocomplete="email">
+                    </div>
+                </div>
+
+                <!-- Password Input -->
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <div class="input-container">
+                        <span class="input-icon">🔒</span>
+                        <input type="password" id="password" name="password" placeholder="Enter your password" required
+                            autocomplete="current-password">
+                        <button type="button" class="toggle-password" id="togglePassword"
+                            onclick="togglePasswordVisibility()" aria-label="Toggle password visibility"
+                            title="Show/Hide password">
+                            👁️
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Remember Me & Forgot Password -->
+                <div class="form-options">
+                    <label class="remember-me">
+                        <input type="checkbox" id="rememberMe">
+                        <span>Remember me</span>
+                    </label>
+                    <a href="#" class="forgot-link" onclick="handleForgotPassword(event)">Forgot password?</a>
+                </div>
+
+                <!-- Submit Button -->
+                <button type="submit" id="submitBtn" class="btn-primary-auth">
+                    <span id="btnText">Sign In as Patient</span>
+                    <span id="btnSpinner" style="display: none;">⏳ Authenticating...</span>
+                </button>
+
+                <button type="button" class="quick-demo-btn" onclick="quickDemoLogin()"
+                    style="width: 100%; margin-top: 10px; padding: 12px; background: #e0f2fe; color: #0369a1; border: 2px dashed #0284c7; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                    ⚡ Quick Demo Sign-In (Open AI Assistant Directly)
+                </button>
+            </form>
+
+            <!-- Footer Links -->
+            <div class="auth-footer">
+                <p>Need an account? <a href="#" onclick="handleRegisterNotice(event)">Request Portal Access</a></p>
+                <div id="backToDashWrapper" style="display: none;">
+                    <a href="dashboard.html" class="back-home">← Return to Dashboard</a>
+                </div>
             </div>
 
-            <!-- Submit Button -->
-            <button type="submit" id="submitBtn" class="btn-primary-auth">
-                <span id="btnText">Sign In as Patient</span>
-                <span id="btnSpinner" style="display: none;">⏳ Authenticating...</span>
-            </button>
-
-            <button type="button" onclick="quickDemoLogin()" style="width: 100%; margin-top: 10px; padding: 12px; background: #e0f2fe; color: #0369a1; border: 2px dashed #0284c7; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                ⚡ Quick Demo Sign-In (Open AI Assistant Directly)
-            </button>
-        </form>
-
-        <!-- Footer Links -->
-        <div class="auth-footer">
-            <p>Need an account? <a href="#" onclick="handleRegisterNotice(event)">Request Portal Access</a></p>
-            <div id="backToDashWrapper" style="display: none;">
-                <a href="index.html" class="back-home">← Return to Dashboard</a>
-            </div>
         </div>
-
     </div>
-</div>
 
-<script>
-    // Role definitions
-    const ROLES = {
-        patient: {
-            title: "Patient",
-            portal: "Patient Portal",
-            badgeIcon: "👤",
-            badgeText: "Accessing: <strong>Patient Portal</strong>",
-            description: "Access personal health records, AI Assistant & consultations",
-            placeholder: "patient@medichain.org",
-            btnText: "Sign In as Patient",
-            redirect: "index.html"
-        },
-        doctor: {
-            title: "Doctor",
-            portal: "Doctor & Clinician Portal",
-            badgeIcon: "🩺",
-            badgeText: "Accessing: <strong>Doctor & Clinician Portal</strong>",
-            description: "Access triage, ICU status & emergency patient requests",
-            placeholder: "doctor@hospital.org",
-            btnText: "Sign In as Doctor",
-            redirect: "resources.html"
-        },
-        admin: {
-            title: "Hospital Admin",
-            portal: "Hospital Admin Dashboard",
-            badgeIcon: "🏥",
-            badgeText: "Accessing: <strong>Hospital Admin Dashboard</strong>",
-            description: "Manage beds, medicine stock & facility operations",
-            placeholder: "admin@hospital.org",
-            btnText: "Sign In as Hospital Admin",
-            redirect: "admin.html"
-        }
-    };
+    <script>
+        const ROLES = {
+            patient: {
+                title: "Patient",
+                portal: "Patient Portal",
+                badgeIcon: "👤",
+                badgeText: "Accessing: <strong>Patient Portal</strong>",
+                description: "Access personal health records, AI Assistant & consultations",
+                placeholder: "patient@medichain.org",
+                btnText: "Sign In as Patient",
+                redirect: "dashboard.html"
+            },
+            doctor: {
+                title: "Doctor",
+                portal: "Doctor & Clinician Portal",
+                badgeIcon: "🩺",
+                badgeText: "Accessing: <strong>Doctor & Clinician Portal</strong>",
+                description: "Access triage, ICU status & emergency patient requests",
+                placeholder: "doctor@hospital.org",
+                btnText: "Sign In as Doctor",
+                redirect: "resources.html"
+            },
+            admin: {
+                title: "Hospital Admin",
+                portal: "Hospital Admin Dashboard",
+                badgeIcon: "🏥",
+                badgeText: "Accessing: <strong>Hospital Admin Dashboard</strong>",
+                description: "Manage beds, medicine stock & facility operations",
+                placeholder: "admin@hospital.org",
+                btnText: "Sign In as Hospital Admin",
+                redirect: "admin.html"
+            }
+        };
 
-    let currentRole = "patient";
+        let currentRole = "patient";
 
-    // Switch Role
-    function selectRole(roleKey) {
-        if (!ROLES[roleKey]) return;
-        currentRole = roleKey;
-        const config = ROLES[roleKey];
+        function selectRole(roleKey) {
+            if (!ROLES[roleKey]) return;
+            currentRole = roleKey;
+            const config = ROLES[roleKey];
 
-        // Update active tab buttons
-        document.getElementById("roleTabPatient").classList.toggle("active", roleKey === "patient");
-        document.getElementById("roleTabDoctor").classList.toggle("active", roleKey === "doctor");
-        document.getElementById("roleTabAdmin").classList.toggle("active", roleKey === "admin");
+            document.getElementById("roleTabPatient").classList.toggle("active", roleKey === "patient");
+            document.getElementById("roleTabDoctor").classList.toggle("active", roleKey === "doctor");
+            document.getElementById("roleTabAdmin").classList.toggle("active", roleKey === "admin");
 
-        // Update descriptions and badge
-        document.getElementById("portalDescription").textContent = config.description;
-        document.getElementById("badgeIcon").textContent = config.badgeIcon;
-        document.getElementById("badgeText").innerHTML = config.badgeText;
-        document.getElementById("email").placeholder = config.placeholder;
-        document.getElementById("btnText").textContent = config.btnText;
-        hideAlert();
-    }
-
-    // Password toggle
-    function togglePasswordVisibility() {
-        const passwordInput = document.getElementById("password");
-        const toggleBtn = document.getElementById("togglePassword");
-        
-        if (passwordInput.type === "password") {
-            passwordInput.type = "text";
-            toggleBtn.textContent = "🙈";
-        } else {
-            passwordInput.type = "password";
-            toggleBtn.textContent = "👁️";
-        }
-    }
-
-    // Alert helper
-    function showAlert(message, type) {
-        const alertBox = document.getElementById("loginAlert");
-        alertBox.textContent = message;
-        alertBox.className = `auth-alert ${type}`;
-        alertBox.style.display = "block";
-    }
-
-    function hideAlert() {
-        const alertBox = document.getElementById("loginAlert");
-        alertBox.style.display = "none";
-    }
-
-    // Login Form Handler
-    function handleLogin(event) {
-        event.preventDefault();
-        hideAlert();
-
-        const email = document.getElementById("email").value.trim();
-        const password = document.getElementById("password").value;
-        const rememberMe = document.getElementById("rememberMe").checked;
-        const submitBtn = document.getElementById("submitBtn");
-        const btnText = document.getElementById("btnText");
-        const btnSpinner = document.getElementById("btnSpinner");
-        const config = ROLES[currentRole];
-
-        // Basic validation
-        if (!email) {
-            showAlert("Please enter your email address.", "error");
-            document.getElementById("email").focus();
-            return;
+            document.getElementById("portalDescription").textContent = config.description;
+            document.getElementById("badgeIcon").textContent = config.badgeIcon;
+            document.getElementById("badgeText").innerHTML = config.badgeText;
+            document.getElementById("email").placeholder = config.placeholder;
+            document.getElementById("btnText").textContent = config.btnText;
+            hideAlert();
         }
 
-        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailPattern.test(email)) {
-            showAlert("Please enter a valid email address.", "error");
-            document.getElementById("email").focus();
-            return;
+        function togglePasswordVisibility() {
+            const passwordInput = document.getElementById("password");
+            const toggleBtn = document.getElementById("togglePassword");
+
+            if (passwordInput.type === "password") {
+                passwordInput.type = "text";
+                toggleBtn.textContent = "🙈";
+            } else {
+                passwordInput.type = "password";
+                toggleBtn.textContent = "👁️";
+            }
         }
 
-        if (!password) {
-            showAlert("Please enter your password.", "error");
-            document.getElementById("password").focus();
-            return;
+        function showAlert(message, type) {
+            const alertBox = document.getElementById("loginAlert");
+            alertBox.textContent = message;
+            alertBox.className = `auth-alert ${type}`;
+            alertBox.style.display = "block";
         }
 
-        if (password.length < 6) {
-            showAlert("Password must be at least 6 characters.", "error");
-            document.getElementById("password").focus();
-            return;
+        function hideAlert() {
+            const alertBox = document.getElementById("loginAlert");
+            alertBox.style.display = "none";
         }
 
-        // Authentication process
-        btnText.style.display = "none";
-        btnSpinner.style.display = "inline";
-        submitBtn.disabled = true;
+        function handleLogin(event) {
+            event.preventDefault();
+            hideAlert();
 
-        setTimeout(() => {
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+            const rememberMe = document.getElementById("rememberMe").checked;
+            const submitBtn = document.getElementById("submitBtn");
+            const btnText = document.getElementById("btnText");
+            const btnSpinner = document.getElementById("btnSpinner");
+            const config = ROLES[currentRole];
+
+            if (!email) {
+                showAlert("Please enter your email address.", "error");
+                document.getElementById("email").focus();
+                return;
+            }
+
+            const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailPattern.test(email)) {
+                showAlert("Please enter a valid email address.", "error");
+                document.getElementById("email").focus();
+                return;
+            }
+
+            if (!password) {
+                showAlert("Please enter your password.", "error");
+                document.getElementById("password").focus();
+                return;
+            }
+
+            if (password.length < 6) {
+                showAlert("Password must be at least 6 characters.", "error");
+                document.getElementById("password").focus();
+                return;
+            }
+
+            btnText.style.display = "none";
+            btnSpinner.style.display = "inline";
+            submitBtn.disabled = true;
+
+            setTimeout(() => {
+                const userData = {
+                    email: email,
+                    role: config.title,
+                    portal: config.portal,
+                    roleKey: currentRole,
+                    loginTime: new Date().toISOString()
+                };
+
+                if (rememberMe) {
+                    localStorage.setItem("medichain_auth", JSON.stringify(userData));
+                } else {
+                    sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
+                }
+
+                showAlert(`Authenticated as ${config.title}! Redirecting to ${config.portal}...`, "success");
+
+                setTimeout(() => {
+                    window.location.href = config.redirect;
+                }, 800);
+            }, 700);
+        }
+
+        function handleForgotPassword(e) {
+            e.preventDefault();
+            const email = document.getElementById("email").value.trim();
+            if (email) {
+                showAlert(`Password reset instructions have been sent to ${email}.`, "success");
+            } else {
+                showAlert("Please enter your email address to receive password reset instructions.", "error");
+                document.getElementById("email").focus();
+            }
+        }
+
+        function handleRegisterNotice(e) {
+            e.preventDefault();
+            const config = ROLES[currentRole];
+            showAlert(`Self-registration for ${config.title} requires hospital verification. Please contact the MEDICHAIN administrator.`, "error");
+        }
+
+        function quickDemoLogin() {
             const userData = {
-                email: email,
-                role: config.title,
-                portal: config.portal,
-                roleKey: currentRole,
+                email: "patient@medichain.org",
+                role: "Patient",
+                portal: "Patient Portal",
+                roleKey: "patient",
+                loginTime: new Date().toISOString()
+            };
+            localStorage.setItem("medichain_auth", JSON.stringify(userData));
+            sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
+            showAlert("Quick Demo Authenticated! Loading AI Health Assistant...", "success");
+            setTimeout(() => {
+                window.location.href = "assistant.html";
+            }, 500);
+        }
+
+        let voiceAuthState = "idle"; // "idle" | "listening" | "confirming"
+        let capturedIdentity = { nameOnly: "", phoneOnly: "", emailOnly: "", display: "", spoken: "" };
+        let activeVoiceRecognition = null;
+        let _loginAudioCtx = null;
+
+        function playLoginChime(kind) {
+            try {
+                var AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!_loginAudioCtx) _loginAudioCtx = new AudioCtx();
+                if (_loginAudioCtx.state === "suspended") _loginAudioCtx.resume();
+
+                var osc = _loginAudioCtx.createOscillator();
+                var gain = _loginAudioCtx.createGain();
+                osc.type = "sine";
+                var now = _loginAudioCtx.currentTime;
+                if (kind === "error") {
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.linearRampToValueAtTime(220, now + 0.18);
+                } else if (kind === "success") {
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+                } else {
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.12);
+                }
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                osc.connect(gain);
+                gain.connect(_loginAudioCtx.destination);
+                osc.start();
+                osc.stop(now + 0.25);
+            } catch (e) { }
+        }
+
+        function getIndianVoice() {
+            if (!("speechSynthesis" in window)) return null;
+            var voices = window.speechSynthesis.getVoices() || [];
+            if (!voices.length) return null;
+            var preferredOrder = ["neerja", "prabhat", "google english (india)", "google india", "heera", "ravi", "veena", "rishi"];
+            for (var i = 0; i < preferredOrder.length; i++) {
+                var p = preferredOrder[i];
+                var match = voices.find(function (v) { return (v.name || "").toLowerCase().indexOf(p) !== -1; });
+                if (match) return match;
+            }
+            return voices.find(function (v) {
+                var vl = (v.lang || "").toLowerCase();
+                return vl === "en-in" || vl === "en_in";
+            }) || voices.find(function (v) { return v.lang && v.lang.toLowerCase() === "en-gb"; }) || null;
+        }
+
+        function whenVoicesReady(callback) {
+            if (!("speechSynthesis" in window)) {
+                callback();
+                return;
+            }
+            var voices = window.speechSynthesis.getVoices() || [];
+            if (voices.length) {
+                callback();
+                return;
+            }
+            var called = false;
+            var done = function () {
+                if (called) return;
+                called = true;
+                callback();
+            };
+            window.speechSynthesis.onvoiceschanged = function () {
+                try { window.speechSynthesis.getVoices(); } catch (e) { }
+                done();
+            };
+            setTimeout(done, 900);
+        }
+
+        if ("speechSynthesis" in window) {
+            window.speechSynthesis.onvoiceschanged = function () { window.speechSynthesis.getVoices(); };
+            try { window.speechSynthesis.getVoices(); } catch (e) { }
+        }
+
+        function speakLoginPrompt(text, onDone) {
+            if (!("speechSynthesis" in window)) {
+                if (onDone) onDone();
+                return;
+            }
+            whenVoicesReady(function () {
+                try {
+                    window.speechSynthesis.cancel();
+                    var finished = false;
+                    var finishOnce = function () {
+                        if (finished) return;
+                        finished = true;
+                        if (onDone) onDone();
+                    };
+                    var u = new SpeechSynthesisUtterance(text);
+                    var indianVoice = getIndianVoice();
+                    if (indianVoice) {
+                        u.voice = indianVoice;
+                        u.lang = indianVoice.lang;
+                    } else {
+                        u.lang = "en-IN";
+                    }
+                    u.rate = 0.83;
+                    u.pitch = 1.0;
+                    u.volume = 1.0;
+                    u.onend = finishOnce;
+                    u.onerror = finishOnce;
+                    window._loginActiveUtterance = u;
+                    window.speechSynthesis.speak(u);
+                    if (onDone) {
+                        setTimeout(finishOnce, Math.max(5500, text.length * 115));
+                    }
+                } catch (e) {
+                    if (onDone) onDone();
+                }
+            });
+        }
+
+        function isValidPatientName(nameStr) {
+            if (!nameStr) return false;
+            var clean = nameStr.replace(/[^a-zA-Z\s.]/g, " ").replace(/\s+/g, " ").trim();
+            if (clean.length < 2 || clean.length > 36) return false;
+            var words = clean.split(/\s+/);
+            if (words.length < 1 || words.length > 4) return false;
+            // Reject accidental background sentences or command phrases
+            var sentenceNoise = /\b(without|saying|will|not|next|page|because|please|hello|what|where|when|how|why|could|would|should|going|want|need|test|testing|login|sign|confirm|error|cannot|allow|person|details|contact|valid|withoutn)\b/i;
+            if (sentenceNoise.test(clean)) return false;
+            return words.every(function (w) { return /^[a-zA-Z.]{2,20}$/.test(w) || (words.length > 1 && /^[a-zA-Z]\.?$/.test(w)); });
+        }
+
+        function normalizeAndValidatePhone(rawPhoneText) {
+            if (!rawPhoneText) return "";
+            var trimmed = String(rawPhoneText).trim();
+            // Strip optional leading +91 or 91 country code if separated, otherwise strictly NO characters allowed
+            trimmed = trimmed.replace(/^\+91\s*/, "");
+            if (/^91\s*\d/.test(trimmed) && trimmed.replace(/\s+/g, "").length === 12) {
+                trimmed = trimmed.replace(/^91\s*/, "");
+            }
+            // Reject if any letters, hyphens, punctuation, or special characters appear inside the number
+            if (/[^0-9\s]/.test(trimmed)) return "";
+            var digits = trimmed.replace(/\s+/g, "");
+            // Must be exact 10-digit valid Indian mobile number starting with 6, 7, 8, or 9
+            if (!/^[6-9]\d{9}$/.test(digits)) return "";
+            // Reject dummy / sequential / low-entropy numbers
+            if (/^(\d)\1{9}$/.test(digits)) return "";
+            if (new Set(digits.split("")).size < 3) return "";
+            var sequential = [
+                "9876543210", "8765432109", "7654321098", "6543210987",
+                "6789012345", "7890123456", "8901234567"
+            ];
+            if (sequential.indexOf(digits) !== -1) return "";
+            return digits;
+        }
+
+        function hasCompleteValidIdentity() {
+            return isValidPatientName(capturedIdentity.nameOnly) &&
+                Boolean(normalizeAndValidatePhone(capturedIdentity.phoneOnly));
+        }
+
+        function parseSpokenIdentity(rawText) {
+            var cleaned = (rawText || "").trim();
+            cleaned = cleaned.replace(/^(my name is|name is|i am|this is|call me|phone number is|my phone number is|my number is|number is|contact is)\s+/i, "").trim();
+
+            // Check any digit-containing span from first digit (or +91) to last digit for strict character-free check
+            var digitSpanMatch = cleaned.match(/(?:\+91\s*)?\d[\S\s]*\d|\d+/);
+            var candidateSpan = digitSpanMatch ? digitSpanMatch[0].trim() : "";
+            var validPhone = candidateSpan ? normalizeAndValidatePhone(candidateSpan) : "";
+            var hadInvalidDigits = !validPhone && /\d/.test(cleaned);
+
+            // Extract pure alphabetic name only from text before/outside a valid phone span
+            var textWithoutPhone = validPhone && candidateSpan
+                ? cleaned.replace(candidateSpan, " ")
+                : cleaned.replace(/\b\d+\b/g, " ");
+
+            var nameRaw = textWithoutPhone
+                .replace(/\b(and|my|phone|number|contact|mobile|is)\b/gi, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+
+            // If invalid characters were mixed into digits (like 98765a4321), do not mistake leftover letters for a name
+            if (hadInvalidDigits && !validPhone && !/^[a-zA-Z\s.]+$/.test(cleaned.replace(/\s+/g, " "))) {
+                var leadingAlpha = cleaned.split(/\d/)[0].replace(/\b(and|my|phone|number|contact|mobile|is)\b/gi, " ").trim();
+                nameRaw = /^[a-zA-Z\s.]+$/.test(leadingAlpha) ? leadingAlpha : "";
+            }
+
+            var titledName = nameRaw ? nameRaw.replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : "";
+            var validName = isValidPatientName(titledName) ? titledName : "";
+
+            return {
+                validName: validName,
+                validPhone: validPhone,
+                hadInvalidNameText: Boolean(nameRaw) && !validName,
+                hadInvalidDigits: hadInvalidDigits
+            };
+        }
+
+        function presentVoiceConfirmation(rawInput) {
+            var parsed = parseSpokenIdentity(rawInput);
+            var statusBox = document.getElementById("voiceLoginStatus");
+            var capturedBox = document.getElementById("voiceCapturedBox");
+            var capturedLabel = document.getElementById("voiceCapturedLabel");
+            var capturedValue = document.getElementById("voiceCapturedValue");
+            var startBtn = document.getElementById("btnStartVoiceAuth");
+            var startBtnText = document.getElementById("btnStartVoiceAuthText");
+            var confirmRow = document.getElementById("voiceConfirmRow");
+            var stepPill = document.getElementById("voiceStepPill");
+
+            if (!parsed.validName && !parsed.validPhone) {
+                playLoginChime("error");
+                var errReason = parsed.hadInvalidDigits
+                    ? "Invalid phone number. Enter or speak a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9 with no characters in between."
+                    : "Invalid input. Please speak only your short name and a valid 10-digit Indian mobile number.";
+                if (statusBox) {
+                    statusBox.className = "voice-status-box error";
+                    statusBox.textContent = "❌ " + errReason;
+                }
+                speakLoginPrompt(errReason);
+                return;
+            }
+
+            if (parsed.validName) capturedIdentity.nameOnly = parsed.validName;
+            if (parsed.validPhone) capturedIdentity.phoneOnly = parsed.validPhone;
+
+            var hasValidName = isValidPatientName(capturedIdentity.nameOnly);
+            var hasValidContact = Boolean(normalizeAndValidatePhone(capturedIdentity.phoneOnly));
+            var contactDisplay = capturedIdentity.phoneOnly;
+
+            if (!hasValidName || !hasValidContact) {
+                voiceAuthState = "idle";
+                if (capturedBox) capturedBox.style.display = "block";
+                if (capturedLabel) capturedLabel.textContent = "Partial Details Captured (Both Required)";
+                if (capturedValue) {
+                    capturedValue.textContent =
+                        (hasValidName ? ("Name: " + capturedIdentity.nameOnly) : "Name: Missing") +
+                        " | " +
+                        (hasValidContact ? ("Mobile: " + contactDisplay) : "Mobile: Missing valid 10-digit Indian number");
+                }
+                if (startBtn) startBtn.style.display = "flex";
+                if (confirmRow) confirmRow.style.display = "none";
+
+                var missingPrompt = "";
+                if (hasValidName && !hasValidContact) {
+                    if (stepPill) stepPill.textContent = "Step 2: Mobile";
+                    if (startBtnText) startBtnText.textContent = "Speak 10-Digit Indian Mobile (Spacebar)";
+                    missingPrompt = parsed.hadInvalidDigits
+                        ? ("Got your name, " + capturedIdentity.nameOnly + ", but that number is invalid. Please speak a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9 with no characters in between.")
+                        : ("Got your name, " + capturedIdentity.nameOnly + ". Now press Spacebar and speak your 10-digit Indian mobile number.");
+                } else {
+                    if (stepPill) stepPill.textContent = "Step 2: Name";
+                    if (startBtnText) startBtnText.textContent = "Speak Full Name (Spacebar)";
+                    missingPrompt = parsed.hadInvalidNameText
+                        ? "Got your valid 10-digit mobile number, but that did not sound like a valid name. Press Spacebar and speak only your name."
+                        : "Got your valid 10-digit mobile number. Now press Spacebar and speak your full name.";
+                }
+
+                if (statusBox) {
+                    statusBox.className = "voice-status-box listening";
+                    statusBox.textContent = "⏳ " + missingPrompt;
+                }
+                playLoginChime("listen");
+                speakLoginPrompt(missingPrompt);
+                return;
+            }
+
+            var spokenContact = "mobile number " + capturedIdentity.phoneOnly.split("").join(" ");
+            capturedIdentity.display = capturedIdentity.nameOnly + " (" + contactDisplay + ")";
+            capturedIdentity.spoken = capturedIdentity.nameOnly + ", " + spokenContact;
+            voiceAuthState = "confirming";
+
+            if (stepPill) stepPill.textContent = "Step 2: Confirm";
+            if (statusBox) {
+                statusBox.className = "voice-status-box confirming";
+                statusBox.innerHTML = "Verified: <strong>" + capturedIdentity.display + "</strong>. Press <strong>SPACEBAR</strong> to confirm &amp; sign in, or <strong>ESCAPE</strong> to start over.";
+            }
+            if (capturedLabel) capturedLabel.textContent = "Verified Name & Indian Mobile";
+            if (capturedValue) capturedValue.textContent = capturedIdentity.display;
+            if (capturedBox) capturedBox.style.display = "block";
+            if (startBtn) startBtn.style.display = "none";
+            if (confirmRow) confirmRow.style.display = "grid";
+
+            playLoginChime("success");
+            speakLoginPrompt(
+                "I heard Name: " + capturedIdentity.nameOnly + ", and " + spokenContact + ". Press Spacebar to confirm and sign in, or press Escape to start over."
+            );
+        }
+
+        function submitTypedVoiceIdentity() {
+            var inp = document.getElementById("voiceFallbackInput");
+            if (!inp || !inp.value.trim()) {
+                playLoginChime("error");
+                speakLoginPrompt("Please enter or speak your name or phone number first.");
+                if (inp) inp.focus();
+                return;
+            }
+            presentVoiceConfirmation(inp.value.trim());
+        }
+
+        function startVoiceIdentityCapture() {
+            if (voiceAuthState === "listening") return;
+
+            var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            var statusBox = document.getElementById("voiceLoginStatus");
+            var stepPill = document.getElementById("voiceStepPill");
+
+            if (!SpeechRecognition) {
+                playLoginChime("error");
+                if (statusBox) {
+                    statusBox.textContent = "Voice recognition is not supported in this browser. Use the fallback box below to verify by voice.";
+                }
+                speakLoginPrompt("Browser voice recognition is not supported. Please type your name or phone number in the verification box.");
+                return;
+            }
+
+            playLoginChime("listen");
+            voiceAuthState = "listening";
+            if (stepPill) stepPill.textContent = "Listening...";
+            if (statusBox) {
+                statusBox.className = "voice-status-box listening";
+                statusBox.innerHTML = "🎙️ <strong>Listening...</strong> Speak your Name or Phone Number clearly now.";
+            }
+
+            try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (e) { }
+
+            try {
+                activeVoiceRecognition = new SpeechRecognition();
+                activeVoiceRecognition.lang = "en-IN";
+                activeVoiceRecognition.interimResults = false;
+                activeVoiceRecognition.maxAlternatives = 1;
+
+                activeVoiceRecognition.onresult = function (event) {
+                    var transcript = event.results && event.results[0] && event.results[0][0]
+                        ? event.results[0][0].transcript
+                        : "";
+                    voiceAuthState = "idle";
+                    presentVoiceConfirmation(transcript);
+                };
+
+                activeVoiceRecognition.onerror = function (err) {
+                    voiceAuthState = "idle";
+                    if (stepPill) stepPill.textContent = "Step 1: Speak";
+                    playLoginChime("error");
+                    var msg = (err && err.error === "not-allowed")
+                        ? "Microphone permission denied. Please allow microphone access or use the verification box below."
+                        : (err && err.error === "network")
+                            ? "Offline voice recognition unavailable. Type your name or phone in the box below and press Enter to hear voice confirmation."
+                            : "Could not hear clearly. Press Spacebar to speak your name or phone number again.";
+                    if (statusBox) {
+                        statusBox.className = "voice-status-box";
+                        statusBox.textContent = msg;
+                    }
+                    speakLoginPrompt(msg);
+                };
+
+                activeVoiceRecognition.onend = function () {
+                    if (voiceAuthState === "listening") {
+                        voiceAuthState = "idle";
+                        if (stepPill) stepPill.textContent = "Step 1: Speak";
+                    }
+                };
+
+                activeVoiceRecognition.start();
+            } catch (err) {
+                voiceAuthState = "idle";
+                playLoginChime("error");
+                speakLoginPrompt("Unable to start microphone. Please use the verification box below.");
+            }
+        }
+
+        function confirmVoiceLogin() {
+            if (!hasCompleteValidIdentity()) {
+                playLoginChime("error");
+                var statusBox = document.getElementById("voiceLoginStatus");
+                var msg = "Cannot sign up without both a valid name and valid 10-digit contact details.";
+                if (statusBox) {
+                    statusBox.className = "voice-status-box error";
+                    statusBox.textContent = "❌ " + msg;
+                }
+                speakLoginPrompt(msg);
+                return;
+            }
+            playLoginChime("success");
+
+            const safeSlug = capturedIdentity.nameOnly.toLowerCase().replace(/[^a-z0-9]/g, "") || "patient";
+            const userData = {
+                name: capturedIdentity.nameOnly,
+                phone: capturedIdentity.phoneOnly || null,
+                email: capturedIdentity.emailOnly || (safeSlug + "@medichain.org"),
+                role: "Patient",
+                portal: "Patient Portal (Voice Verified)",
+                roleKey: "patient",
+                authMethod: "voice_personalized",
                 loginTime: new Date().toISOString()
             };
 
-            if (rememberMe) {
-                localStorage.setItem("medichain_auth", JSON.stringify(userData));
-            } else {
-                sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
+            localStorage.setItem("medichain_auth", JSON.stringify(userData));
+            sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
+            localStorage.setItem("medichain_patient_name", capturedIdentity.nameOnly);
+            sessionStorage.removeItem("medichain_welcomed_once");
+
+            showAlert("✓ Voice Verified for " + capturedIdentity.display + "! Opening AI Health Assistant...", "success");
+            speakLoginPrompt("Confirmed. Hello " + capturedIdentity.nameOnly + ", opening MEDICHAIN AI Health Assistant.", function () {
+                window.location.href = "assistant.html";
+            });
+        }
+
+        function retryVoiceLogin() {
+            if (activeVoiceRecognition) {
+                try { activeVoiceRecognition.abort(); } catch (e) { }
+            }
+            voiceAuthState = "idle";
+            capturedIdentity = { nameOnly: "", phoneOnly: "", emailOnly: "", display: "", spoken: "" };
+
+            var statusBox = document.getElementById("voiceLoginStatus");
+            var capturedBox = document.getElementById("voiceCapturedBox");
+            var startBtn = document.getElementById("btnStartVoiceAuth");
+            var startBtnText = document.getElementById("btnStartVoiceAuthText");
+            var confirmRow = document.getElementById("voiceConfirmRow");
+            var stepPill = document.getElementById("voiceStepPill");
+
+            if (stepPill) stepPill.textContent = "Step 1: Speak";
+            if (startBtnText) startBtnText.textContent = "Speak Name & Phone (Spacebar)";
+            if (statusBox) {
+                statusBox.className = "voice-status-box";
+                statusBox.innerHTML = "Press <strong>SPACEBAR</strong> and speak your <strong>Full Name</strong> and <strong>10-digit Phone Number</strong> (both required).";
+            }
+            if (capturedBox) capturedBox.style.display = "none";
+            if (startBtn) startBtn.style.display = "flex";
+            if (confirmRow) confirmRow.style.display = "none";
+
+            speakLoginPrompt("Cleared. Press Spacebar to speak your full name and 10-digit phone number.");
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            selectRole("patient");
+
+            const params = new URLSearchParams(window.location.search);
+            const paramMode = params.get("mode");
+            if (paramMode === "accessible" || paramMode === "standard") {
+                localStorage.setItem("medichain_mode", paramMode);
+            }
+            const activeMode = localStorage.getItem("medichain_mode") || "standard";
+            const modeLabel = document.getElementById("activeModeLabel");
+
+            if (activeMode === "accessible") {
+                document.body.classList.add("a11y-login");
+                var portalDesc = document.getElementById("portalDescription");
+                if (portalDesc) {
+                    portalDesc.textContent = "Voice-Verified Patient Access (Name & 10-Digit Phone Required)";
+                }
+                if (modeLabel) {
+                    modeLabel.textContent = "♿ Accessibility Mode Active (Spacebar Voice Sign-In)";
+                }
+                speakLoginPrompt("MEDICHAIN Personalized Voice Sign In. Both your full name and 10-digit phone number are required. Press Spacebar and speak them now.");
+
+                window.addEventListener("keydown", function (e) {
+                    var activeEl = document.activeElement;
+                    var tag = (activeEl && activeEl.tagName || "").toUpperCase();
+
+                    if (e.code === "Escape" && (voiceAuthState === "confirming" || capturedIdentity.nameOnly || capturedIdentity.phoneOnly || capturedIdentity.emailOnly)) {
+                        e.preventDefault();
+                        retryVoiceLogin();
+                        return;
+                    }
+
+                    if (e.code === "Space") {
+                        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+                            return;
+                        }
+                        if (tag === "BUTTON" && activeEl.id !== "btnStartVoiceAuth" && activeEl.id !== "btnConfirmVoiceAuth") {
+                            return;
+                        }
+                        e.preventDefault();
+                        if (voiceAuthState === "confirming") {
+                            confirmVoiceLogin();
+                        } else {
+                            startVoiceIdentityCapture();
+                        }
+                    }
+                });
+            } else if (modeLabel) {
+                modeLabel.textContent = "🩺 Standard Healthcare Mode";
             }
 
-            showAlert(`Authenticated as ${config.title}! Redirecting to ${config.portal}...`, "success");
-
-            setTimeout(() => {
-                window.location.href = config.redirect;
-            }, 800);
-        }, 700);
-    }
-
-    function handleForgotPassword(e) {
-        e.preventDefault();
-        const email = document.getElementById("email").value.trim();
-        if (email) {
-            showAlert(`Password reset instructions have been sent to ${email}.`, "success");
-        } else {
-            showAlert("Please enter your email address to receive password reset instructions.", "error");
-            document.getElementById("email").focus();
-        }
-    }
-
-    function handleRegisterNotice(e) {
-        e.preventDefault();
-        const config = ROLES[currentRole];
-        showAlert(`Self-registration for ${config.title} requires hospital verification. Please contact the MEDICHAIN administrator.`, "error");
-    }
-
-    function quickDemoLogin() {
-        const userData = {
-            email: "patient@medichain.org",
-            role: "Patient",
-            portal: "Patient Portal",
-            roleKey: "patient",
-            loginTime: new Date().toISOString()
-        };
-        localStorage.setItem("medichain_auth", JSON.stringify(userData));
-        sessionStorage.setItem("medichain_auth", JSON.stringify(userData));
-        showAlert("Quick Demo Authenticated! Loading AI Health Assistant...", "success");
-        setTimeout(() => {
-            window.location.href = "assistant.html";
-        }, 500);
-    }
-
-    // Initialize with default role
-    document.addEventListener("DOMContentLoaded", () => {
-        selectRole("patient");
-        const hasAuth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
-        if (hasAuth) {
-            const backWrap = document.getElementById("backToDashWrapper");
-            if (backWrap) backWrap.style.display = "block";
-        }
-    });
-</script>
+            const hasAuth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
+            if (hasAuth) {
+                const backWrap = document.getElementById("backToDashWrapper");
+                if (backWrap) backWrap.style.display = "block";
+            }
+        });
+    </script>
 
 </body>
+
 </html>

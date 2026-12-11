@@ -4,231 +4,338 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MEDICHAIN | Smart Healthcare Platform</title>
-    <link rel="stylesheet" href="css/style.css?v=10.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>MEDICHAIN</title>
+    <link rel="stylesheet" href="css/style.css?v=12.0">
+    <style>
+        body.entry-body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+            background: radial-gradient(circle at center, #e0f2fe 0%, #f0f9ff 50%, #dbeafe 100%);
+            color: #10243e;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
 
-    <script>
-        // Auth Guard: Auto-set demo session on localhost for seamless access
-        (function () {
-            var auth = localStorage.getItem("medichain_auth") || sessionStorage.getItem("medichain_auth");
-            if (!auth) {
-                if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
-                    sessionStorage.setItem("medichain_auth", JSON.stringify({
-                        email: "patient@medichain.org",
-                        role: "Patient",
-                        portal: "Patient Portal",
-                        roleKey: "patient",
-                        loginTime: new Date().toISOString()
-                    }));
-                } else {
-                    window.location.replace("login.html");
-                }
+        .entry-center-card {
+            width: 100%;
+            max-width: 720px;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border: 1px solid #cbd5e1;
+            border-radius: 28px;
+            padding: 48px 40px;
+            box-shadow: 0 24px 48px rgba(16, 36, 62, 0.14);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .brand-logo-center {
+            width: 112px;
+            height: 112px;
+            border-radius: 26px;
+            background: linear-gradient(135deg, #10243e 0%, #0e7490 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 14px 28px rgba(16, 36, 62, 0.24);
+            margin-bottom: 18px;
+            padding: 14px;
+        }
+
+        .brand-logo-center img {
+            width: 82px;
+            height: 82px;
+            object-fit: contain;
+        }
+
+        .brand-name-center {
+            font-size: 44px;
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: #10243e;
+            margin: 0 0 8px 0;
+            line-height: 1.1;
+        }
+
+        .brand-name-center span {
+            color: #0d9488;
+        }
+
+        .brand-tagline {
+            font-size: 15px;
+            color: #64748b;
+            margin: 0 0 34px 0;
+        }
+
+        .two-options {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 20px;
+        }
+
+        .choice-btn {
+            border-radius: 18px;
+            padding: 28px 22px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            text-align: center;
+        }
+
+        .choice-btn:hover {
+            transform: translateY(-3px);
+        }
+
+        .choice-btn:focus-visible {
+            outline: 4px solid #facc15;
+            outline-offset: 3px;
+        }
+
+        .choice-btn.accessibility {
+            background: #0b1120;
+            color: #ffffff;
+            border: 2.5px solid #facc15;
+            box-shadow: 0 12px 26px rgba(11, 17, 32, 0.22);
+        }
+
+        .choice-btn.accessibility .choice-icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            background: #facc15;
+            color: #0b1120;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+        }
+
+        .choice-btn.accessibility .choice-title {
+            font-size: 21px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .choice-btn.accessibility .choice-hint {
+            font-size: 13px;
+            color: #fde047;
+            font-weight: 600;
+        }
+
+        .choice-btn.standard {
+            background: #f8fafc;
+            color: #10243e;
+            border: 2px solid #0e7490;
+            box-shadow: 0 12px 24px rgba(14, 116, 144, 0.12);
+        }
+
+        .choice-btn.standard .choice-icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #10243e 0%, #0d9488 100%);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+        }
+
+        .choice-btn.standard .choice-title {
+            font-size: 21px;
+            font-weight: 800;
+            color: #10243e;
+        }
+
+        .choice-btn.standard .choice-hint {
+            font-size: 13px;
+            color: #475569;
+            font-weight: 600;
+        }
+
+        @media (max-width: 640px) {
+            .entry-center-card {
+                padding: 34px 22px;
             }
-        })();
-    </script>
 
-    <script src="js/api.js"></script>
+            .brand-name-center {
+                font-size: 34px;
+            }
+
+            .two-options {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
 </head>
 
-<body>
-
-    <div class="dashboard">
-
-        <!-- Sidebar -->
-        <aside class="sidebar">
-
-            <div class="sidebar-header">
-                <div class="logo">
-                    <img src="images/medichain-logo.png" alt="MEDICHAIN Logo" class="brand-logo">
-                    <span class="logo-full">MEDI<span>CHAIN</span></span>
-                    <span class="logo-short">M<span>C</span></span>
-                </div>
-            </div>
-
-            <h4>MAIN MENU</h4>
-
-            <ul>
-                <li><a href="index.html" class="active" title="Dashboard"><span class="nav-icon">🏠</span><span
-                            class="nav-text"> Dashboard</span></a></li>
-
-                <li><a href="assistant.html" title="AI Health Assistant"><span class="nav-icon">🩺</span><span
-                            class="nav-text"> AI Health Assistant</span></a></li>
-
-                <li><a href="resources.html" title="Hospital Resources"><span class="nav-icon">🏥</span><span
-                            class="nav-text"> Hospital Resources</span></a></li>
-
-                <li><a href="emergency.html" title="Emergency Coordination"><span class="nav-icon">🚨</span><span
-                            class="nav-text"> Emergency Coordination</span></a></li>
-
-                <li><a href="reports.html" title="Report Analysis"><span class="nav-icon">📄</span><span
-                            class="nav-text"> Report Analysis</span></a></li>
-
-                <li><a href="admin.html" title="Admin Panel"><span class="nav-icon">⚙️</span><span class="nav-text">
-                            Admin Panel</span></a></li>
-            </ul>
-
-        </aside>
-
-
-        <!-- Main Content -->
-        <main class="main-content">
-
-            <!-- Topbar -->
-            <header class="topbar">
-
-                <div style="display: flex; align-items: center; gap: 15px;">
-
-                    <button class="topbar-toggle-btn" onclick="toggleSidebar()" title="Toggle Sidebar">
-                        ☰
-                    </button>
-
-                    <div>
-                        <h2>Healthcare Dashboard</h2>
-                        <p>Welcome to your smart healthcare platform.</p>
-                    </div>
-
-                </div>
-
-                <div style="display: flex; align-items: center; gap: 10px;">
-
-                    <button class="profile" onclick="window.location.href='admin.html'">
-                        👤 Admin
-                    </button>
-
-                    <button class="profile logout-btn" onclick="handleLogout()"
-                        style="cursor: pointer; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: bold;">
-                        🚪 Logout
-                    </button>
-
-                </div>
-
-            </header>
-
-
-            <!-- Welcome Section -->
-            <section class="welcome" style="background: linear-gradient(to right, #171E57 0%, #24338F 25%, #2F5CA3 50%, #3B8DAE 75%, #2EBFB7 100%) !important; color: white !important;">
-
-                <h2>Welcome to MEDICHAIN 👋</h2>
-
-                <p>
-                    A smarter healthcare ecosystem designed to connect
-                    patients, hospitals and emergency services through
-                    intelligent technology.
-                </p>
-
-            </section>
-
-
-            <!-- Statistics -->
-            <h3 class="section-title">Platform Overview</h3>
-
-            <section class="stats">
-
-                <div class="stat-card">
-                    <h3>🏥 Hospitals Connected</h3>
-                    <h1 id="overviewHospitals">24</h1>
-                    <p class="demo-label">Demo data</p>
-                </div>
-
-                <div class="stat-card">
-                    <h3>🛏️ Available Beds</h3>
-                    <h1 id="overviewBeds">186</h1>
-                    <p class="demo-label">Demo data</p>
-                </div>
-
-                <div class="stat-card">
-                    <h3>🚑 Active Emergencies</h3>
-                    <h1 id="overviewEmergencies">08</h1>
-                    <p class="demo-label">Demo data</p>
-                </div>
-
-            </section>
-
-
-            <!-- Features -->
-            <h3 class="section-title">Our Core Features</h3>
-
-            <section class="features">
-
-                <div class="feature-card" id="assistant">
-
-                    <div class="icon">🩺</div>
-
-                    <h3>AI Health Assistant</h3>
-
-                    <p>
-                        Interact with an AI-powered health assistant
-                        to understand symptoms and receive general
-                        health guidance.
-                    </p>
-
-                    <button onclick="openFeature('assistant')">
-                        Explore Assistant →
-                    </button>
-
-                </div>
-
-
-                <div class="feature-card" id="resources">
-
-                    <div class="icon">🏥</div>
-
-                    <h3>Hospital Resource Dashboard</h3>
-
-                    <p>
-                        Monitor hospital resources including available
-                        beds, ICU capacity, doctors and medical facilities.
-                    </p>
-
-                    <button onclick="openFeature('resources')">
-                        View Resources →
-                    </button>
-
-                </div>
-
-
-                <div class="feature-card" id="emergency">
-
-                    <div class="icon">🚨</div>
-
-                    <h3>Emergency Coordination</h3>
-
-                    <p>
-                        Coordinate emergency requests and help connect
-                        patients with nearby hospitals and emergency services.
-                    </p>
-
-                    <button onclick="openFeature('emergency')">
-                        Manage Emergency →
-                    </button>
-
-                </div>
-
-
-                <div class="feature-card" id="reports">
-
-                    <div class="icon">📄</div>
-
-                    <h3>AI Preliminary Report Analysis</h3>
-
-                    <p>
-                        Upload medical reports and receive AI-assisted
-                        preliminary summaries to help understand report findings.
-                    </p>
-
-                    <button onclick="openFeature('reports')">
-                        Analyze Report →
-                    </button>
-
-                </div>
-
-            </section>
-        </main>
-
-    </div>
-
-    <script src="js/api.js"></script>
-    <script src="js/script.js?v=10.0"></script>
+<body class="entry-body">
+
+    <main class="entry-center-card" aria-labelledby="medichainTitle">
+        <div class="brand-logo-center">
+            <img src="images/medichain-logo.png" alt="MEDICHAIN Logo">
+        </div>
+
+        <h1 class="brand-name-center" id="medichainTitle">MEDI<span>CHAIN</span></h1>
+        <p class="brand-tagline">Select your mode to continue to sign in</p>
+
+        <div class="two-options" role="group" aria-label="Experience Mode Selection">
+            <button type="button" id="btnAccessibleMode" class="choice-btn accessibility"
+                onclick="chooseMode('accessible')"
+                aria-label="Accessibility Mode for visually impaired users. Press Spacebar anywhere to select.">
+                <span class="choice-icon" aria-hidden="true">♿</span>
+                <span class="choice-title">Accessibility</span>
+                <span class="choice-hint">Press SPACEBAR or Click</span>
+            </button>
+
+            <button type="button" id="btnStandardMode" class="choice-btn standard"
+                onclick="chooseMode('standard')"
+                aria-label="Standard MEDICHAIN Portal">
+                <span class="choice-icon" aria-hidden="true">🩺</span>
+                <span class="choice-title">Standard</span>
+                <span class="choice-hint">Click to Continue</span>
+            </button>
+        </div>
+    </main>
+
+    <script>
+        var _entryAudioCtx = null;
+
+        function playEntryChime() {
+            try {
+                var AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!_entryAudioCtx) _entryAudioCtx = new AudioCtx();
+                if (_entryAudioCtx.state === "suspended") _entryAudioCtx.resume();
+
+                var osc = _entryAudioCtx.createOscillator();
+                var gain = _entryAudioCtx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(523.25, _entryAudioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(783.99, _entryAudioCtx.currentTime + 0.14);
+                gain.gain.setValueAtTime(0.18, _entryAudioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, _entryAudioCtx.currentTime + 0.24);
+                osc.connect(gain);
+                gain.connect(_entryAudioCtx.destination);
+                osc.start();
+                osc.stop(_entryAudioCtx.currentTime + 0.25);
+            } catch (e) { }
+        }
+
+        function getIndianVoice() {
+            if (!("speechSynthesis" in window)) return null;
+            var voices = window.speechSynthesis.getVoices() || [];
+            if (!voices.length) return null;
+            var preferredOrder = ["neerja", "prabhat", "google english (india)", "google india", "heera", "ravi", "veena", "rishi", "india", "indian"];
+            for (var i = 0; i < preferredOrder.length; i++) {
+                var p = preferredOrder[i];
+                var match = voices.find(function (v) { return (v.name || "").toLowerCase().indexOf(p) !== -1; });
+                if (match) return match;
+            }
+            return voices.find(function (v) {
+                var vl = (v.lang || "").toLowerCase();
+                return vl === "en-in" || vl === "en_in";
+            }) || voices.find(function (v) { return v.lang && v.lang.toLowerCase() === "en-gb"; }) || null;
+        }
+
+        function whenVoicesReady(callback) {
+            if (!("speechSynthesis" in window)) {
+                callback();
+                return;
+            }
+            var voices = window.speechSynthesis.getVoices() || [];
+            if (voices.length) {
+                callback();
+                return;
+            }
+            var called = false;
+            var done = function () {
+                if (called) return;
+                called = true;
+                callback();
+            };
+            window.speechSynthesis.onvoiceschanged = function () {
+                try { window.speechSynthesis.getVoices(); } catch (e) { }
+                done();
+            };
+            setTimeout(done, 900);
+        }
+
+        if ("speechSynthesis" in window) {
+            window.speechSynthesis.onvoiceschanged = function () { window.speechSynthesis.getVoices(); };
+            try { window.speechSynthesis.getVoices(); } catch (e) { }
+        }
+
+        function speakEntryGuide(text) {
+            if (!("speechSynthesis" in window)) return;
+            whenVoicesReady(function () {
+                try {
+                    window.speechSynthesis.cancel();
+                    var u = new SpeechSynthesisUtterance(
+                        text || "Welcome to MEDICHAIN. Press Spacebar anywhere for Accessibility mode, or choose Standard."
+                    );
+                    var indianVoice = getIndianVoice();
+                    if (indianVoice) {
+                        u.voice = indianVoice;
+                        u.lang = indianVoice.lang;
+                    } else {
+                        u.lang = "en-IN";
+                    }
+                    u.rate = 0.83;
+                    u.pitch = 1.0;
+                    window.speechSynthesis.speak(u);
+                } catch (e) { }
+            });
+        }
+
+        function chooseMode(mode) {
+            playEntryChime();
+            if (mode === "accessible") {
+                localStorage.setItem("medichain_mode", "accessible");
+                localStorage.setItem("medichain_autospeak", "true");
+                speakEntryGuide("Opening Accessibility mode.");
+                setTimeout(function () {
+                    window.location.href = "login.html?mode=accessible";
+                }, 380);
+            } else {
+                localStorage.setItem("medichain_mode", "standard");
+                localStorage.setItem("medichain_autospeak", "false");
+                window.location.href = "login.html?mode=standard";
+            }
+        }
+
+        window.addEventListener("keydown", function (e) {
+            if (e.code === "Space") {
+                var activeEl = document.activeElement;
+                if (activeEl && activeEl.id === "btnStandardMode") {
+                    e.preventDefault();
+                    chooseMode("standard");
+                    return;
+                }
+                e.preventDefault();
+                chooseMode("accessible");
+            }
+        });
+
+        document.addEventListener("DOMContentLoaded", function () {
+            setTimeout(function () {
+                speakEntryGuide();
+            }, 150);
+        });
+    </script>
 
 </body>
 

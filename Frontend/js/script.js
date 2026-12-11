@@ -213,6 +213,19 @@ async function sendMessage() {
     input.value = "";
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
+    if (window.MedichainA11y && typeof window.MedichainA11y.handleGlobalCommand === "function") {
+        var cmdResult = window.MedichainA11y.handleGlobalCommand(question, { allowSamePageNotice: false });
+        if (cmdResult) {
+            var replyText = (typeof cmdResult === "object" && cmdResult.message) ? cmdResult.message : "✓ Command executed.";
+            var cmdBot = document.createElement("div");
+            cmdBot.className = "message bot-message";
+            cmdBot.innerHTML = '<p><strong>' + escapeHtml(replyText) + '</strong></p>';
+            chatMessages.appendChild(cmdBot);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return;
+        }
+    }
+
     // Display temporary typing indicator
     var typingMessage = document.createElement("div");
     typingMessage.className = "message bot-message chat-typing";
@@ -378,20 +391,43 @@ function getBestVoice(targetLang) {
     var voices = window.speechSynthesis.getVoices();
     if (!voices || !voices.length) return null;
 
-    if (targetLang) {
-        var langLower = targetLang.toLowerCase();
-        var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
-        if (exact) return exact;
+    var langLower = (targetLang || "en-IN").toLowerCase();
+    var preferredOrder = ["neerja", "prabhat", "google english (india)", "google india", "heera", "ravi", "veena", "rishi", "india", "indian"];
 
-        var prefix = langLower.split("-")[0];
+    var prefix = langLower.split("-")[0];
+    if (prefix !== "en") {
+        var exactRegional = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
+        if (exactRegional) return exactRegional;
         var prefixMatch = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith(prefix); });
         if (prefixMatch) return prefixMatch;
     }
+
+    for (var i = 0; i < preferredOrder.length; i++) {
+        var key = preferredOrder[i];
+        var preferredMatch = voices.find(function (v) { return (v.name || "").toLowerCase().indexOf(key) !== -1; });
+        if (preferredMatch) return preferredMatch;
+    }
+
+    var exactIn = voices.find(function (v) {
+        var vl = (v.lang || "").toLowerCase();
+        return vl === "en-in" || vl === "en_in";
+    });
+    if (exactIn) return exactIn;
+
+    var gbVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === "en-gb"; });
+    if (gbVoice) return gbVoice;
 
     var enVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith("en"); });
     if (enVoice) return enVoice;
 
     return voices[0] || null;
+}
+
+if ("speechSynthesis" in window) {
+    window.speechSynthesis.onvoiceschanged = function () {
+        try { window.speechSynthesis.getVoices(); } catch (e) { }
+    };
+    try { window.speechSynthesis.getVoices(); } catch (e) { }
 }
 
 function playAudioChime() {
@@ -464,18 +500,18 @@ function toggleSpeech(btn) {
 
     if (!textToSpeak) return;
 
-    var bestVoice = getBestVoice("en-US");
+    var bestVoice = getBestVoice("en-IN");
 
     var utterance = new SpeechSynthesisUtterance(textToSpeak);
     utterance.volume = 1.0;
-    utterance.rate = 1.0;
+    utterance.rate = 0.83;
     utterance.pitch = 1.0;
 
     if (bestVoice) {
         utterance.voice = bestVoice;
         utterance.lang = bestVoice.lang;
     } else {
-        utterance.lang = "en-US";
+        utterance.lang = "en-IN";
     }
 
     activeSpeakingBtn = btn;
@@ -525,7 +561,7 @@ function initVoiceRecognition() {
     var recognition = new SpeechRecognition();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = navigator.language || "en-US";
+    recognition.lang = "en-IN";
 
     recognition.onstart = function () {
         isListening = true;
