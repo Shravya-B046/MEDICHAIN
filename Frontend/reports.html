@@ -80,7 +80,7 @@
                 <br>
 
                 <input type="file" id="reportFile" accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Choose medical report file from File Explorer. Press Enter to browse, or press O for files and F for folder."
+                    aria-label="Choose medical report file. Press Spacebar for voice guide."
                     onchange="handleReportFileSelect(this)">
                 <input type="file" id="reportFolderFallback" webkitdirectory multiple style="display:none;"
                     onchange="handleFolderFallbackSelect(this)">
@@ -146,7 +146,7 @@
     <script src="js/api.js?v=20261118"></script>
     <script src="js/script.js?v=15.0"></script>
     <script src="js/report-compare.js?v=1.0"></script>
-    <script src="js/accessibility.js?v=2.2"></script>
+    <script src="js/accessibility.js?v=2.3"></script>
     <script>
         var _voiceReportsList = [];
         var _savedDirHandle = null;

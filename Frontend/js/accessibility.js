@@ -422,7 +422,7 @@
             ? (" Clickable buttons on screen right now include: " + clickables.join(", ") + ".")
             : "";
         return "You are on the " + tabLabel + " screen. " + desc + btnListText +
-            " Say Click followed by any button name, or press Tab to move through controls and Enter to click.";
+            " Press Spacebar anytime and say Click followed by any button name.";
     }
 
     function tryClickElementByVoice(rawText) {
@@ -461,7 +461,7 @@
         playTone("success");
         var el = best.el;
         if (el.tagName === "INPUT" && el.type === "file") {
-            speakText("Opening Windows file picker for " + best.label + ". Press Windows Control Enter if you need Windows Narrator to read folders and files, or Escape to return to MEDICHAIN.");
+            speakText("Opening File Explorer for " + best.label + ". Press Spacebar once back in MEDICHAIN anytime to continue using the voice guide.");
             setTimeout(function () {
                 try { el.click(); } catch (e) { }
             }, 650);
@@ -1217,8 +1217,8 @@
             if (tag === "A" || tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
                 var label = "";
                 if (tag === "INPUT" && el.type === "file") {
-                    label = (el.id === "reportFile" ? "Choose File button" : "Choose Report File button") +
-                        ". Press Enter to open Windows File Explorer, or press Spacebar to speak a command.";
+                    label = (el.id === "reportFile" ? "Choose File" : "Choose Report File") +
+                        ". Press Spacebar to use the voice assistant to pick or analyze a report.";
                 } else {
                     label = el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || el.placeholder || "";
                     label = cleanSpeechText(label);
@@ -1227,8 +1227,8 @@
                         if (lbl) label = cleanSpeechText(lbl.innerText);
                     }
                     if (label) {
-                        if (tag === "BUTTON") label += " button. Press Enter to click, or Spacebar for voice assistant.";
-                        else if (tag === "A") label = "Link: " + label + ". Press Enter to open.";
+                        if (tag === "BUTTON") label += " button. Press Spacebar to use the voice assistant.";
+                        else if (tag === "A") label = "Link: " + label + ". Press Spacebar and say " + label + " to open.";
                     }
                 }
                 if (label) {
