@@ -370,14 +370,108 @@
     function getTabContentsDescription(pageKey) {
         var key = pageKey || getCurrentPageKey();
         var descriptions = {
-            dashboard: "The 4 core features are AI Health Assistant, Hospital Resource Dashboard, Emergency Coordination, and AI Preliminary Report Analysis.",
-            assistant: "Here you have AI Health Assistant chat, quick health topics, voice input, medicine scan, language selector, and Speak Out Loud.",
-            resources: "Here you have bed availability, ICU beds, doctors on duty, ambulances, search and category filter, and the resource details table.",
-            emergency: "Here you have Emergency Overview counts, the emergency request form, and dispatch status filter tabs.",
-            reports: "Here you have Upload Medical Report, Analyze Report button, and Preliminary Analysis. Press Spacebar and say Open File Explorer to choose files or a folder, or say Select followed by your report name.",
-            admin: "Here you have Platform Overview, Hospital Management registration form, and registered hospitals list."
+            dashboard: "At the top is Platform Overview with Hospitals Connected, Available Beds, and Active Emergencies. Below are 4 feature cards to click: Explore Assistant, View Resources, Manage Emergency, and Analyze Report. Left menu has all tabs and Logout is at top right. Press Spacebar anytime to speak — say What is on this screen, Click followed by any button name, or say any tab name.",
+            assistant: "At the top are Language selector, Upload Image or File, and Clear Chat. In the middle are chat replies with Speak Out Loud buttons. At the bottom chat bar, the plus button on the left attaches images or reports, middle box is for typing, mic button is on the right, and Send is at far right. Press Spacebar anytime to ask a health question, say Click Clear Chat, or say What is on this screen.",
+            resources: "At the top are 6 cards showing Total Beds, Available Beds, Occupied Beds, ICU Beds, Doctors On Duty, and Ambulances. Below are a search box, category filter, Refresh Data button, and the resource details table. Press Spacebar anytime and say What is on this screen, Click Refresh Data, or Read summary.",
+            emergency: "At the top are 4 emergency overview cards. In the middle is the emergency request form with Emergency Type, Triage Priority, Incident Location with Use Current Location button, Destination Hospital, and red Submit Emergency Request button. Below are case filter tabs with Dispatch and Resolve buttons. Press Spacebar anytime and say What is on this screen, Click Use Current Location, or say any tab name.",
+            reports: "This screen has three sections from top to bottom. Top section, Upload Medical Report: has Choose File to pick a PDF or image, a blue Analyze Report button below it, and a green Browse Reports Folder button beside it. Middle section, Preliminary Analysis: shows your report summary. Bottom section, Multi-Report Comparison: has Load Sample Reports at top right, Report 1 and Report 2 upload slots, Add Report button, and Compare Reports button. Press Spacebar anytime to speak — say What is on this screen, Click Load Sample Reports, Click Analyze Report, Click Browse Reports Folder, or say any tab name.",
+            admin: "At the top are 4 Platform Overview cards, followed by 3 shortcut cards to Manage Hospitals, View Emergencies, and View Reports. Below is the Register a New Hospital form with Add Hospital button and the Registered Hospitals table. Press Spacebar anytime and say What is on this screen, Click Manage Hospitals, or say any tab name."
         };
-        return descriptions[key] || "Press Spacebar to give a voice command or open another tab.";
+        return descriptions[key] || "Press Spacebar anytime to speak a voice command, ask what is on this screen, or open another tab.";
+    }
+
+    function getElementAccessibleName(el) {
+        if (!el) return "";
+        var text = el.getAttribute("aria-label") || el.innerText || el.value || el.getAttribute("title") || el.getAttribute("placeholder") || "";
+        return cleanSpeechText(text);
+    }
+
+    function getVisibleClickableItems() {
+        var nodes = document.querySelectorAll("main button, main a, main input[type='file'], main input[type='submit']");
+        var seen = {};
+        var items = [];
+        nodes.forEach(function (el) {
+            if (el.closest("#medichainA11yBar") || el.classList.contains("a11y-skip-link") || el.disabled) return;
+            var style = window.getComputedStyle(el);
+            if (!style || style.display === "none" || style.visibility === "hidden") return;
+            if (el.offsetParent === null && style.position !== "fixed") return;
+            var label = "";
+            if (el.tagName === "INPUT" && el.type === "file") {
+                label = el.id === "reportFile" ? "Choose File" : (getElementAccessibleName(el) || "Choose File");
+            } else {
+                label = cleanSpeechText(el.innerText || el.value || el.getAttribute("aria-label") || el.getAttribute("title") || "");
+            }
+            if (!label) return;
+            var shortLabel = label.split(".")[0].trim();
+            if (shortLabel.length > 55) shortLabel = shortLabel.substring(0, 55).trim();
+            var key = shortLabel.toLowerCase();
+            if (!seen[key]) {
+                seen[key] = true;
+                items.push({ el: el, label: shortLabel, search: (label + " " + (el.getAttribute("aria-label") || "") + " " + (el.id || "")).toLowerCase() });
+            }
+        });
+        return items;
+    }
+
+    function buildLiveScreenGuide() {
+        var key = getCurrentPageKey();
+        var tabLabel = getCurrentTabLabel(key);
+        var desc = getTabContentsDescription(key);
+        var clickables = getVisibleClickableItems().slice(0, 12).map(function (it) { return it.label; });
+        var btnListText = clickables.length
+            ? (" Clickable buttons on screen right now include: " + clickables.join(", ") + ".")
+            : "";
+        return "You are on the " + tabLabel + " screen. " + desc + btnListText +
+            " Say Click followed by any button name, or press Tab to move through controls and Enter to click.";
+    }
+
+    function tryClickElementByVoice(rawText) {
+        var raw = (rawText || "").trim();
+        var lower = raw.toLowerCase().replace(/[.,!?]+$/g, "").trim();
+        var clickMatch = lower.match(/^(?:please\s+)?(?:click|press|tap|hit|open|activate|select|run)\s+(?:on\s+|the\s+)?(.+)$/);
+        var targetPhrase = clickMatch ? clickMatch[1].trim() : lower;
+        targetPhrase = targetPhrase.replace(/\b(button|link|option|tab)\b/g, "").replace(/\s+/g, " ").trim();
+        if (!targetPhrase || targetPhrase.length < 2) return false;
+
+        var items = getVisibleClickableItems();
+        var tokens = targetPhrase.split(/\s+/).filter(function (t) { return t.length > 1; });
+        var best = null;
+        var bestScore = 0;
+
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            var lblLower = it.label.toLowerCase();
+            var score = 0;
+            if (lblLower === targetPhrase) score += 200;
+            else if (lblLower.indexOf(targetPhrase) !== -1) score += 120;
+            else if (it.search.indexOf(targetPhrase) !== -1) score += 80;
+
+            for (var t = 0; t < tokens.length; t++) {
+                if (lblLower.indexOf(tokens[t]) !== -1) score += 25;
+                else if (it.search.indexOf(tokens[t]) !== -1) score += 10;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = it;
+            }
+        }
+
+        if (!best || bestScore < 25) return false;
+
+        playTone("success");
+        var el = best.el;
+        if (el.tagName === "INPUT" && el.type === "file") {
+            speakText("Opening Windows file picker for " + best.label + ". Press Windows Control Enter if you need Windows Narrator to read folders and files, or Escape to return to MEDICHAIN.");
+            setTimeout(function () {
+                try { el.click(); } catch (e) { }
+            }, 650);
+            return true;
+        }
+        speakText("Clicking " + best.label + ".", { rate: getSpeechRate() });
+        setTimeout(function () {
+            try { el.click(); } catch (e) { }
+        }, 180);
+        return true;
     }
 
     function getCurrentTabMessage() {
@@ -633,11 +727,15 @@
             return true;
         }
 
-        // 5. Small commands asking "what is happening" / page status / summary / repeat
-        if (/\b(what is happening|what's happening|whats happening|what is going on|what's going on|what does this page do|what can i do|tell me what is here|explain this page|what is medichain)\b/.test(lower) ||
-            /^(read|read page|read summary|read screen|read report|read result|summary|status|repeat|read again)$/.test(lower)) {
+        // 5. Screen Guide / "What is on this screen" / "What to click" / "Where to click" / Page Summary
+        if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there|happening|going\s*on)|what\s+does\s+this\s+page\s+do|what\s+can\s+i\s+(do|click)|what\s+to\s+click|where\s+(to|should\s+i)\s+click|tell\s+me\s+what\s*(all\s*)?(is\s+here|to\s+click)|explain\s+this\s+(page|screen)|guide\s+me|voice\s+guide|what\s+is\s+medichain)\b/.test(lower) ||
+            /^(read|read page|read summary|read screen|read report|read result|summary|status|repeat|read again|guide)$/.test(lower)) {
             playTone("nav");
-            explainWhatIsHappening();
+            if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there)|what\s+can\s+i\s+click|what\s+to\s+click|where\s+(to|should\s+i)\s+click|tell\s+me\s+what|guide|buttons)\b/.test(lower)) {
+                speakText(buildLiveScreenGuide());
+            } else {
+                explainWhatIsHappening();
+            }
             return true;
         }
 
@@ -671,7 +769,7 @@
 
         // 7. Quick Help
         if (/^(help|options|commands|what can i say)$/.test(lower)) {
-            speakText("You can ask where you are, ask what is happening, say log out, or ask to navigate to Assistant, Report Analysis, Hospital Resources, Emergency, Dashboard, or Admin.");
+            speakText(buildLiveScreenGuide());
             return true;
         }
 
@@ -758,12 +856,19 @@
         var handled = handleGlobalCommand(raw, { allowSamePageNotice: false });
         if (handled) return;
 
+        // Universal voice click command ("click load sample reports", "click add report", "click analyze", etc.)
+        if (/^(please\s+)?(click|press|tap|hit)\b/.test(lower) || /\b(load\s+sample\s+reports?|sample\s+reports?|add\s+report|compare\s+reports?|refresh\s+data|use\s+current\s+location|explore\s+assistant|view\s+resources|manage\s+emergency)\b/.test(lower)) {
+            if (tryClickElementByVoice(raw)) {
+                return;
+            }
+        }
+
         // Remaining Page-Specific Voice Actions
         if (currentKey === "reports") {
             if (/\b(upload|choose|select|pick|file|explorer)\b/.test(lower)) {
                 if (typeof global.openReportsFileExplorer === "function") {
                     playTone("success");
-                    global.openReportsFileExplorer(false, false);
+                    global.openReportsFileExplorer(/\b(folder|directory)\b/.test(lower), false);
                     return;
                 }
             }
@@ -771,6 +876,7 @@
                 var abtn2 = document.getElementById("analyzeBtn");
                 if (abtn2) {
                     playTone("success");
+                    speakText("Clicking Analyze Report.");
                     abtn2.click();
                     return;
                 }
@@ -1086,6 +1192,20 @@
             reportObserver.observe(analysisBox, { childList: true, subtree: true });
         }
 
+        // 2b. Auto-speak Multi-Report Comparison summary when rendered
+        var compareBox = document.getElementById("comparisonResultsContainer");
+        if (compareBox) {
+            var compareObserver = new MutationObserver(function () {
+                if (!isAutoSpeakEnabled()) return;
+                if (compareBox.style.display !== "none" && compareBox.innerText && compareBox.innerText.trim().length > 20) {
+                    setTimeout(function () {
+                        speakText("Multi-report comparison ready. " + compareBox.innerText.trim().slice(0, 600));
+                    }, 260);
+                }
+            });
+            compareObserver.observe(compareBox, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+        }
+
         // 3. Spoken focus feedback when Tabbing through controls
         document.addEventListener("focusin", function (e) {
             if (!isAccessibleMode() || !isAutoSpeakEnabled()) return;
@@ -1095,11 +1215,21 @@
 
             var tag = el.tagName;
             if (tag === "A" || tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
-                var label = el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || el.placeholder || "";
-                label = cleanSpeechText(label);
-                if (!label && el.id) {
-                    var lbl = document.querySelector('label[for="' + el.id + '"]');
-                    if (lbl) label = cleanSpeechText(lbl.innerText);
+                var label = "";
+                if (tag === "INPUT" && el.type === "file") {
+                    label = (el.id === "reportFile" ? "Choose File button" : "Choose Report File button") +
+                        ". Press Enter to open Windows File Explorer, or press Spacebar to speak a command.";
+                } else {
+                    label = el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || el.placeholder || "";
+                    label = cleanSpeechText(label);
+                    if (!label && el.id) {
+                        var lbl = document.querySelector('label[for="' + el.id + '"]');
+                        if (lbl) label = cleanSpeechText(lbl.innerText);
+                    }
+                    if (label) {
+                        if (tag === "BUTTON") label += " button. Press Enter to click, or Spacebar for voice assistant.";
+                        else if (tag === "A") label = "Link: " + label + ". Press Enter to open.";
+                    }
                 }
                 if (label) {
                     clearTimeout(lastSpokenTimeout);
@@ -1175,6 +1305,16 @@
                 }
                 e.preventDefault();
                 startSpacebarVoiceCommand();
+            }
+        });
+
+        // Prevent native Spacebar keyup from opening OS File Explorer when focus is on <input type="file">
+        window.addEventListener("keyup", function (e) {
+            if (e.code === "Space") {
+                var active = document.activeElement;
+                if (active && active.tagName === "INPUT" && active.type === "file") {
+                    e.preventDefault();
+                }
             }
         });
     }
