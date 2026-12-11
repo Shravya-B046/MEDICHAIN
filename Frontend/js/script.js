@@ -24,7 +24,7 @@ function getApiClient() {
 
     var fallbackClient = {
         baseUrl: baseUrl,
-        request: async function(endpoint, options) {
+        request: async function (endpoint, options) {
             options = options || {};
             var url = this.baseUrl + endpoint;
             var headers = Object.assign({ "Accept": "application/json" }, options.headers || {});
@@ -42,24 +42,24 @@ function getApiClient() {
                 try {
                     var d = await res.json();
                     if (d && d.detail) errText = typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail);
-                } catch(_) {}
+                } catch (_) { }
                 throw new Error(errText);
             }
             return await res.json();
         },
-        checkHealth: function() { return this.request("/api/health"); },
-        sendChatMessage: function(message, context, history) {
+        checkHealth: function () { return this.request("/api/health"); },
+        sendChatMessage: function (message, context, history) {
             return this.request("/api/assistant/chat", { method: "POST", body: { message: message, context: context || null, history: history || [] } });
         },
-        getResources: function() { return this.request("/api/resources"); },
-        getResourceSummary: function() { return this.request("/api/resources/summary"); },
-        getEmergencies: function() { return this.request("/api/emergency"); },
-        getEmergencySummary: function() { return this.request("/api/emergency/summary"); },
-        createEmergency: function(data) { return this.request("/api/emergency", { method: "POST", body: data }); },
-        updateEmergencyStatus: function(caseId, status, priority) {
+        getResources: function () { return this.request("/api/resources"); },
+        getResourceSummary: function () { return this.request("/api/resources/summary"); },
+        getEmergencies: function () { return this.request("/api/emergency"); },
+        getEmergencySummary: function () { return this.request("/api/emergency/summary"); },
+        createEmergency: function (data) { return this.request("/api/emergency", { method: "POST", body: data }); },
+        updateEmergencyStatus: function (caseId, status, priority) {
             return this.request("/api/emergency/" + caseId + "/status", { method: "PATCH", body: { status: status, priority: priority || null } });
         },
-        uploadReport: function(file) {
+        uploadReport: function (file) {
             var fd = new FormData();
             fd.append("file", file);
             return this.request("/api/reports/upload", { method: "POST", body: fd });
@@ -73,9 +73,9 @@ function getApiClient() {
             if (language) fd.append("language", language);
             return this.request("/api/assistant/upload", { method: "POST", body: fd });
         },
-        getHospitals: function() { return this.request("/api/hospitals"); },
-        createHospital: function(data) { return this.request("/api/hospitals", { method: "POST", body: data }); },
-        deleteHospital: function(id) { return this.request("/api/hospitals/" + id, { method: "DELETE" }); }
+        getHospitals: function () { return this.request("/api/hospitals"); },
+        createHospital: function (data) { return this.request("/api/hospitals", { method: "POST", body: data }); },
+        deleteHospital: function (id) { return this.request("/api/hospitals/" + id, { method: "DELETE" }); }
     };
 
     if (typeof window !== "undefined") {
@@ -283,7 +283,7 @@ async function sendMessage() {
             var sourceContainer = document.createElement("div");
             sourceContainer.className = "source-pill-container";
             sourceContainer.innerHTML = '<span style="font-size: 11px; color: #64748b; font-weight: 600;">References:</span>';
-            data.verified_sources.forEach(function(src) {
+            data.verified_sources.forEach(function (src) {
                 var pill = document.createElement("span");
                 pill.className = "source-pill";
                 pill.textContent = src;
@@ -366,13 +366,61 @@ function cleanTextForSpeech(raw) {
     text = text.replace(/^\s*\d+\.\s+/gm, "");
     text = text.replace(/^-{3,}|^\*{3,}|^_{3,}/gm, "");
     text = text.replace(/<[^>]*>/g, " ");
+    // Strip emojis and high surrogates that crash or mute Windows SAPI voices
+    text = text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "");
+    text = text.replace(/[\u2600-\u27BF\uE000-\uF8FF]/g, "");
     text = text.replace(/\s+/g, " ").trim();
     return text;
 }
 
+function getBestVoice(targetLang) {
+    if (!("speechSynthesis" in window)) return null;
+    var voices = window.speechSynthesis.getVoices();
+    if (!voices || !voices.length) return null;
+
+    if (targetLang) {
+        var langLower = targetLang.toLowerCase();
+        var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === langLower; });
+        if (exact) return exact;
+
+        var prefix = langLower.split("-")[0];
+        var prefixMatch = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith(prefix); });
+        if (prefixMatch) return prefixMatch;
+    }
+
+    var enVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().startsWith("en"); });
+    if (enVoice) return enVoice;
+
+    return voices[0] || null;
+}
+
+function playAudioChime() {
+    try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        var ctx = new AudioCtx();
+        if (ctx.state === "suspended") {
+            ctx.resume();
+        }
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+    } catch (e) {
+        console.warn("Chime notice:", e);
+    }
+}
+
 function stopSpeaking() {
     if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
+        try { window.speechSynthesis.cancel(); } catch (e) { }
     }
     if (activeSpeakingBtn) {
         activeSpeakingBtn.classList.remove("speaking");
@@ -381,6 +429,7 @@ function stopSpeaking() {
         activeSpeakingBtn = null;
     }
     currentSpeechUtterance = null;
+    window._activeSpeechUtterance = null;
 }
 
 function toggleSpeech(btn) {
@@ -389,12 +438,18 @@ function toggleSpeech(btn) {
         return;
     }
 
-    if (activeSpeakingBtn === btn && window.speechSynthesis.speaking) {
+    playAudioChime();
+
+    if (activeSpeakingBtn === btn && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
         stopSpeaking();
         return;
     }
 
     stopSpeaking();
+
+    if (window.speechSynthesis.paused) {
+        try { window.speechSynthesis.resume(); } catch (e) { }
+    }
 
     var textToSpeak = btn.dataset.speechText;
     if (!textToSpeak) {
@@ -409,16 +464,24 @@ function toggleSpeech(btn) {
 
     if (!textToSpeak) return;
 
+    var bestVoice = getBestVoice("en-US");
+
     var utterance = new SpeechSynthesisUtterance(textToSpeak);
+    utterance.volume = 1.0;
     utterance.rate = 1.0;
     utterance.pitch = 1.0;
 
-    utterance.onstart = function () {
-        activeSpeakingBtn = btn;
-        btn.classList.add("speaking");
-        btn.innerHTML = "<span>⏹️</span> <span>Stop Speaking</span>";
-        btn.setAttribute("title", "Click to stop speaking");
-    };
+    if (bestVoice) {
+        utterance.voice = bestVoice;
+        utterance.lang = bestVoice.lang;
+    } else {
+        utterance.lang = "en-US";
+    }
+
+    activeSpeakingBtn = btn;
+    btn.classList.add("speaking");
+    btn.innerHTML = "<span>⏹️</span> <span>Stop Speaking</span>";
+    btn.setAttribute("title", "Speaking out loud... Click to stop");
 
     utterance.onend = function () {
         stopSpeaking();
@@ -426,11 +489,24 @@ function toggleSpeech(btn) {
 
     utterance.onerror = function (err) {
         console.warn("Speech synthesis notice:", err);
+        if (err && (err.error === "canceled" || err.error === "interrupted")) {
+            return;
+        }
         stopSpeaking();
     };
 
     currentSpeechUtterance = utterance;
-    window.speechSynthesis.speak(utterance);
+    window._activeSpeechUtterance = utterance;
+
+    try {
+        window.speechSynthesis.speak(utterance);
+        if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+        }
+    } catch (e) {
+        console.error("speechSynthesis.speak error:", e);
+        stopSpeaking();
+    }
 }
 
 // ============================================================================
@@ -447,7 +523,7 @@ function initVoiceRecognition() {
     }
 
     var recognition = new SpeechRecognition();
-    recognition.continuous = false;
+    recognition.continuous = true;
     recognition.interimResults = true;
     recognition.lang = navigator.language || "en-US";
 
@@ -465,7 +541,7 @@ function initVoiceRecognition() {
             transcript += event.results[i][0].transcript;
         }
 
-        if (transcript) {
+        if (transcript.trim()) {
             input.value = transcript;
             input.focus();
         }
@@ -473,8 +549,11 @@ function initVoiceRecognition() {
 
     recognition.onerror = function (event) {
         console.warn("Speech recognition notice:", event.error);
+        if (event.error === "no-speech") {
+            return;
+        }
         if (event.error === "not-allowed") {
-            alert("Microphone permission was denied. Please allow microphone access in your browser settings to use voice input.");
+            alert("Microphone permission was denied. Please click the lock 🔒 / tune icon next to localhost in the URL bar and set Microphone to Allow.");
         }
         isListening = false;
         updateVoiceUI(false);
@@ -502,7 +581,7 @@ function toggleVoiceInput() {
     if (isListening && recognitionInstance) {
         try {
             recognitionInstance.stop();
-        } catch (e) {}
+        } catch (e) { }
         return;
     }
 
@@ -514,11 +593,11 @@ function toggleVoiceInput() {
         try {
             recognitionInstance.start();
         } catch (e) {
-            try { recognitionInstance.stop(); } catch (err) {}
+            try { recognitionInstance.stop(); } catch (err) { }
             recognitionInstance = initVoiceRecognition();
             if (recognitionInstance) {
                 setTimeout(function () {
-                    try { recognitionInstance.start(); } catch (err) {}
+                    try { recognitionInstance.start(); } catch (err) { }
                 }, 200);
             }
         }
@@ -601,8 +680,8 @@ async function loadResourceDashboard() {
         if (resOccupiedBeds) resOccupiedBeds.textContent = summary.occupied_beds;
         if (resIcuBeds) resIcuBeds.textContent = summary.icu_beds;
         if (resDoctors) resDoctors.textContent = summary.doctors_on_duty;
-        if (resAmbulances) resAmbulances.textContent = summary.available_ambulances < 10 
-            ? "0" + summary.available_ambulances 
+        if (resAmbulances) resAmbulances.textContent = summary.available_ambulances < 10
+            ? "0" + summary.available_ambulances
             : summary.available_ambulances;
 
         // 2. Render Resource Table
@@ -626,7 +705,7 @@ function filterResources() {
     var query = (searchInput ? searchInput.value : "").trim().toLowerCase();
     var category = categoryFilter ? categoryFilter.value : "all";
 
-    var filtered = cachedResources.filter(function(item) {
+    var filtered = cachedResources.filter(function (item) {
         var name = (item.resource_type || "").toLowerCase();
 
         // Category filter check
@@ -660,7 +739,7 @@ function renderResourceRows(items) {
     }
 
     tableBody.innerHTML = "";
-    items.forEach(function(res) {
+    items.forEach(function (res) {
         var tr = document.createElement("tr");
 
         var statusClass = "available";
@@ -684,14 +763,14 @@ function renderResourceRows(items) {
 // MODULE 3: EMERGENCY COORDINATION (emergency.html)
 // ============================================================================
 
-var cachedEmergencies = (function() {
+var cachedEmergencies = (function () {
     try {
         var stored = localStorage.getItem("medichain_emergencies");
         if (stored) {
             var parsed = JSON.parse(stored);
             if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-    } catch (_) {}
+    } catch (_) { }
 
     return [
         { case_id: "EMG001", emergency_type: "Road Accident", location: "Mangaluru", hospital_name: "City Hospital", priority: "Critical", status: "Ambulance Sent" },
@@ -705,12 +784,12 @@ var cachedEmergencies = (function() {
 function saveEmergenciesToStorage(list) {
     try {
         localStorage.setItem("medichain_emergencies", JSON.stringify(list));
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function filterEmergencyView(view) {
     var tabs = ["all", "pending", "dispatched", "resolved"];
-    tabs.forEach(function(t) {
+    tabs.forEach(function (t) {
         var btn = document.getElementById("tabBtn" + t.charAt(0).toUpperCase() + t.slice(1));
         if (btn) {
             if (t === view) {
@@ -739,7 +818,7 @@ function renderEmergencyRows(cases, type, highlightedCaseId) {
         return `<tr><td colspan="7" class="empty-case-msg">${emptyText}</td></tr>`;
     }
 
-    return cases.map(function(c) {
+    return cases.map(function (c) {
         var p = (c.priority || "").toLowerCase();
         var priorityClass = "available";
         if (p === "critical") priorityClass = "occupied";
@@ -786,7 +865,7 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
     var dispatchedCases = [];
     var resolvedCases = [];
 
-    (emergencies || []).forEach(function(c) {
+    (emergencies || []).forEach(function (c) {
         var st = (c.status || "").toLowerCase();
         if (st === "resolved" || st === "closed" || st === "completed") {
             resolvedCases.push(c);
@@ -803,7 +882,7 @@ function renderCategorizedEmergencies(emergencies, highlightedCaseId) {
     var emgDispatched = document.getElementById("emgDispatched");
     var emgResolved = document.getElementById("emgResolved");
 
-    var fmt = function(num) {
+    var fmt = function (num) {
         return num < 10 ? "0" + num : "" + num;
     };
 
@@ -859,8 +938,8 @@ async function loadEmergencyDashboard() {
     try {
         var client = getApiClient();
         var results = await Promise.all([
-            client.getEmergencySummary().catch(function() { return null; }),
-            client.getEmergencies().catch(function() { return null; })
+            client.getEmergencySummary().catch(function () { return null; }),
+            client.getEmergencies().catch(function () { return null; })
         ]);
         var liveEmergencies = results[1];
 
@@ -913,7 +992,7 @@ async function handleEmergencySubmit(event) {
 
     // Generate local fallback case code
     var maxNum = 0;
-    cachedEmergencies.forEach(function(item) {
+    cachedEmergencies.forEach(function (item) {
         var match = (item.case_id || "").match(/\d+/);
         if (match) {
             var n = parseInt(match[0], 10);
@@ -942,7 +1021,7 @@ async function handleEmergencySubmit(event) {
         secPending.style.display = "block";
         try {
             secPending.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } catch (_) {}
+        } catch (_) { }
     }
 
     try {
@@ -1123,7 +1202,7 @@ async function analyzeReport() {
         var observationsHtml = "";
         if (Array.isArray(result.key_observations)) {
             observationsHtml = result.key_observations
-                .map(function(obs) { return `<li>${escapeHtml(obs)}</li>`; })
+                .map(function (obs) { return `<li>${escapeHtml(obs)}</li>`; })
                 .join("");
         }
 
@@ -1131,7 +1210,7 @@ async function analyzeReport() {
         var findingsBlockHtml = "";
         if (Array.isArray(result.extracted_findings) && result.extracted_findings.length > 0) {
             var findingsList = result.extracted_findings
-                .map(function(f) { return `<li><code>${escapeHtml(f)}</code></li>`; })
+                .map(function (f) { return `<li><code>${escapeHtml(f)}</code></li>`; })
                 .join("");
             findingsBlockHtml = `
                 <div class="report-section-block" style="border-left-color: #6366f1; margin-top: 15px;">
@@ -1145,7 +1224,7 @@ async function analyzeReport() {
         var questionsHtml = "";
         if (Array.isArray(result.suggested_questions_for_doctor)) {
             questionsHtml = result.suggested_questions_for_doctor
-                .map(function(q) { return `<li>${escapeHtml(q)}</li>`; })
+                .map(function (q) { return `<li>${escapeHtml(q)}</li>`; })
                 .join("");
         }
 
@@ -1210,16 +1289,16 @@ async function loadIndexOverview() {
     try {
         var client = getApiClient();
         var results = await Promise.all([
-            client.getHospitals().catch(function() { return []; }),
-            client.getResourceSummary().catch(function() { return null; }),
-            client.getEmergencySummary().catch(function() { return null; })
+            client.getHospitals().catch(function () { return []; }),
+            client.getResourceSummary().catch(function () { return null; }),
+            client.getEmergencySummary().catch(function () { return null; })
         ]);
         var hospitals = results[0];
         var resourceSummary = results[1];
         var emergencySummary = results[2];
 
         if (Array.isArray(hospitals) && statHospitals) {
-            statHospitals.textContent = 24 + hospitals.filter(function(h) { return !h.is_sample; }).length;
+            statHospitals.textContent = 24 + hospitals.filter(function (h) { return !h.is_sample; }).length;
         }
 
         var statBeds = document.getElementById("overviewBeds");
@@ -1297,7 +1376,7 @@ function escapeHtml(str) {
 // DOM READY INITIALIZATION
 // ============================================================================
 
-document.addEventListener("DOMContentLoaded", function() {
+document.addEventListener("DOMContentLoaded", function () {
     // 1. Restore sidebar minimized/maximized state
     var isCollapsed = localStorage.getItem("medichain_sidebar_collapsed") === "true";
     if (isCollapsed) {
@@ -1310,7 +1389,7 @@ document.addEventListener("DOMContentLoaded", function() {
     // 2. Enter key support for AI assistant
     var input = document.getElementById("userInput");
     if (input) {
-        input.addEventListener("keydown", function(event) {
+        input.addEventListener("keydown", function (event) {
             if (event.key === "Enter") {
                 sendMessage();
             }
