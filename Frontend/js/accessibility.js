@@ -1205,8 +1205,8 @@
         var handled = handleGlobalCommand(raw, { allowSamePageNotice: false });
         if (handled) return;
 
-        // Universal voice click command ("click load sample reports", "click add report", "click analyze", etc.)
-        if (/^(please\s+)?(click|press|tap|hit)\b/.test(lower) || /\b(load\s+sample\s+reports?|sample\s+reports?|add\s+report|compare\s+reports?|refresh\s+data|use\s+current\s+location|explore\s+assistant|view\s+resources|manage\s+emergency)\b/.test(lower)) {
+        // Universal voice click command ("click add report", "click analyze", etc.)
+        if (/^(please\s+)?(click|press|tap|hit)\b/.test(lower) || /\b(add\s+report|compare\s+reports?|refresh\s+data|use\s+current\s+location|explore\s+assistant|view\s+resources|manage\s+emergency)\b/.test(lower)) {
             if (tryClickElementByVoice(raw)) {
                 return;
             }
