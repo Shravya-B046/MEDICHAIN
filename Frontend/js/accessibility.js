@@ -462,10 +462,10 @@
         var el = best.el;
         if (el.tagName === "INPUT" && el.type === "file") {
             if (el.id === "reportFile" && typeof global.openReportsFileExplorer === "function") {
-                global.openReportsFileExplorer(false, false);
+                global.openReportsFileExplorer(true, false);
                 return true;
             }
-            speakText("Opening File Explorer for " + best.label + ". On the left side are Desktop, Downloads, and Documents; select your PDF or image report file on the right and click Open or press Enter to upload it. Press Spacebar once back in MEDICHAIN anytime.");
+            speakText("Opening File Explorer for " + best.label + ". Press Spacebar once back in MEDICHAIN anytime.");
             setTimeout(function () {
                 try { el.click(); } catch (e) { }
             }, 650);
@@ -818,25 +818,60 @@
 
         // Page-Specific Voice Actions on Report Analysis BEFORE generic nav matching
         if (currentKey === "reports") {
-            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|where\s+am\s+i|what\s+is\s+happening|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
+            var isOtherTabNav = /\b(dashboard|home|assistant|emergency|ambulance|sos|hospital|resources|admin|log\s*out|logout|sign\s*out|slower|faster|speed|zoom|contrast|standard)\b/.test(lower);
             var isReportSectionSelf = /\b(report\s+analysis(\s+(tab|page|section))?|reports?\s+(tab|page|section))\b/.test(lower);
 
             if (!isOtherTabNav && !isReportSectionSelf) {
-                if (/\b(list|what|show|read)\s+(my\s+|all\s+)?reports?\b/.test(lower)) {
-                    if (typeof global.listVoiceReports === "function") {
+                if (/\b(list|what|show|read)\s+(my\s+|all\s+)?(reports?|files?|folders?)\b/.test(lower) || /\b(what\s*(is|all\s*is)?\s*(inside|in\s+this\s+folder|in\s+file\s+explorer))\b/.test(lower)) {
+                    if (typeof global.describeExplorerLocation === "function") {
                         playTone("nav");
-                        global.listVoiceReports();
+                        global.describeExplorerLocation();
                         return;
                     }
                 }
-                if (/\b(file\s*explorer|open\s+explorer|browse|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower)) {
+                if (/^(next|next\s+(item|file|folder|report)|move\s+down|down)$/.test(lower)) {
+                    if (typeof global.moveExplorerFocus === "function") {
+                        playTone("nav");
+                        global.moveExplorerFocus(1);
+                        return;
+                    }
+                }
+                if (/^(previous|prev|previous\s+(item|file|folder|report)|move\s+up|up)$/.test(lower)) {
+                    if (typeof global.moveExplorerFocus === "function") {
+                        playTone("nav");
+                        global.moveExplorerFocus(-1);
+                        return;
+                    }
+                }
+                if (/^(go\s+back|back|parent(\s+folder)?|up\s+(one\s+)?(folder|level)|previous\s+folder)$/.test(lower)) {
+                    if (typeof global.goBackExplorerFolder === "function") {
+                        playTone("nav");
+                        global.goBackExplorerFolder();
+                        return;
+                    }
+                }
+                if (/\b(switch\s+folder|change\s+folder|different\s+folder)\b/.test(lower)) {
                     if (typeof global.openReportsFileExplorer === "function") {
                         playTone("success");
-                        global.openReportsFileExplorer(false, false);
+                        global.openReportsFileExplorer(true, false, true);
                         return;
                     }
                 }
-                if (/\b(select|choose|pick|open|scan)\b/.test(lower) && !/^(analyze|analyse|check|submit|start)(\s+report)?$/.test(lower)) {
+                if (/\b(file\s*explorer|open\s+explorer|browse|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower) && !(typeof global.hasReportMatchForVoice === "function" && global.hasReportMatchForVoice(raw))) {
+                    if (typeof global.openReportsFileExplorer === "function") {
+                        playTone("success");
+                        global.openReportsFileExplorer(true, false);
+                        return;
+                    }
+                }
+                if (/^(open|open\s+(this|it)|click|click\s+(this|it)|select\s+(this|it))$/.test(lower)) {
+                    if (typeof global.activateFocusedExplorerItem === "function") {
+                        playTone("success");
+                        global.activateFocusedExplorerItem(false);
+                        return;
+                    }
+                }
+                if ((/\b(select|choose|pick|open|click|upload|scan)\b/.test(lower) || (typeof global.hasReportMatchForVoice === "function" && global.hasReportMatchForVoice(raw))) && !/^(analyze|analyse|check|submit|start)(\s+report)?$/.test(lower) && !/\b(load\s+sample|add\s+report|compare\s+report)\b/.test(lower)) {
                     if (typeof global.selectReportByVoice === "function") {
                         var alsoAnalyze = /\b(analyze|analyse|scan)\b/.test(lower);
                         playTone("success");
@@ -871,7 +906,7 @@
             if (/\b(upload|choose|select|pick|file|explorer)\b/.test(lower)) {
                 if (typeof global.openReportsFileExplorer === "function") {
                     playTone("success");
-                    global.openReportsFileExplorer(/\b(folder|directory)\b/.test(lower), false);
+                    global.openReportsFileExplorer(true, false);
                     return;
                 }
             }
@@ -1294,7 +1329,7 @@
             if (getCurrentPageKey() === "reports" && (e.code === "KeyO" || e.code === "KeyF") && !isTyping && !e.ctrlKey && !e.altKey && !e.metaKey) {
                 e.preventDefault();
                 if (typeof global.openReportsFileExplorer === "function") {
-                    global.openReportsFileExplorer(false, true);
+                    global.openReportsFileExplorer(true, true);
                 }
                 return;
             }
