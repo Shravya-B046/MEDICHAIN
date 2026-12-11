@@ -3,6 +3,7 @@ import difflib
 import json
 import logging
 import re
+import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -290,8 +291,8 @@ class AIService:
         try:
             import google.generativeai as genai
             genai.configure(api_key=self.api_key, transport="rest")
-            self._client = genai.GenerativeModel("gemini-3.1-flash-lite")
-            logger.info("Initialized Google Generative AI (Gemini 3.1 Flash-Lite) client.")
+            self._client = genai.GenerativeModel("gemini-2.5-flash")
+            logger.info("Initialized Google Generative AI (Gemini 2.5 Flash) client.")
         except Exception as e:
             logger.warning(f"Could not initialize Gemini SDK client: {e}. Falling back to direct REST transport.")
             self._client = None
@@ -412,24 +413,38 @@ class AIService:
         """Looks up a medicine in the verified knowledge base. Returns: (med_key, med_data, is_exact_match)"""
         query_clean = query.lower()
 
-        # Check for brand or generic keywords
+        # Check for whole-word brand or generic keywords first
         for key, data in VERIFIED_MEDICINE_KB.items():
-            if key in query_clean:
+            if re.search(r"\b" + re.escape(key.lower()) + r"\b", query_clean):
                 return key, data, True
             for brand in data["brand_examples"]:
-                if brand.lower() in query_clean:
+                brand_base = brand.lower().split("(")[0].strip()
+                if len(brand_base) >= 4 and re.search(r"\b" + re.escape(brand_base) + r"\b", query_clean):
                     return key, data, True
 
-        # Fuzzy matching across individual tokens
-        tokens = re.findall(r"[a-zA-Z]{4,}", query_clean)
+        # Fuzzy matching across medicine-like tokens only (never fuzzy-match symptom words like 'pain', 'fever', 'cough')
+        symptom_stopwords = {
+            "pain", "ache", "fever", "cold", "cough", "head", "back", "stomach", "chest", "throat",
+            "skin", "rash", "itch", "itching", "sleep", "stress", "tired", "weakness", "nausea",
+            "vomit", "vomiting", "diarrhea", "diabetes", "sugar", "pressure", "blood", "diet",
+            "food", "water", "high", "mild", "severe", "have", "having", "about", "what", "which",
+            "should", "take", "medicine", "tablet", "tablets", "pill", "pills", "syrup", "capsule",
+        }
+        tokens = re.findall(r"[a-zA-Z]{5,}", query_clean)
         for token in tokens:
-            matches = difflib.get_close_matches(token, VERIFIED_MEDICINE_KB.keys(), n=1, cutoff=0.72)
+            if token in symptom_stopwords:
+                continue
+            matches = difflib.get_close_matches(token, VERIFIED_MEDICINE_KB.keys(), n=1, cutoff=0.82)
             if matches:
                 return matches[0], VERIFIED_MEDICINE_KB[matches[0]], False
 
             for key, data in VERIFIED_MEDICINE_KB.items():
-                brand_tokens = [b.lower().split()[0] for b in data["brand_examples"]]
-                brand_matches = difflib.get_close_matches(token, brand_tokens, n=1, cutoff=0.75)
+                brand_tokens = [
+                    b.lower().split()[0]
+                    for b in data["brand_examples"]
+                    if len(b.lower().split()[0]) >= 5
+                ]
+                brand_matches = difflib.get_close_matches(token, brand_tokens, n=1, cutoff=0.84)
                 if brand_matches:
                     return key, data, False
 
@@ -563,23 +578,26 @@ class AIService:
         )
 
     def _call_gemini_direct(self, prompt: str) -> str:
-        """Direct REST HTTPS fallback to Google Gemini v1beta API."""
+        """Direct REST HTTPS call to Google Gemini v1beta API with fast fail."""
         if not self.api_key:
             return ""
 
-        models_to_try = ["gemini-3.1-flash-lite", "gemini-3.8-flash"]
+        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash"]
         for m in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={self.api_key}"
             payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
             req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
             try:
-                with urllib.request.urlopen(req, timeout=12) as resp:
+                with urllib.request.urlopen(req, timeout=4) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     candidates = data.get("candidates", [])
                     if candidates and "content" in candidates[0]:
                         parts = candidates[0]["content"].get("parts", [])
                         if parts and "text" in parts[0]:
                             return parts[0]["text"]
+            except urllib.error.URLError as ex:
+                logger.warning(f"Direct Gemini REST attempt on {m} failed (network/DNS): {ex}")
+                break
             except Exception as ex:
                 logger.warning(f"Direct Gemini REST attempt on {m} failed: {ex}")
         return ""
@@ -592,7 +610,7 @@ class AIService:
         b64_data = base64.b64encode(image_bytes).decode("utf-8")
         clean_mime = mime_type if mime_type.startswith("image/") else "image/jpeg"
 
-        models_to_try = ["gemini-3.1-flash-lite", "gemini-3.8-flash"]
+        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.1-flash-lite"]
         for m in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={self.api_key}"
             payload = json.dumps({
@@ -1137,19 +1155,7 @@ class AIService:
 
         verified_source_names = [s["name"] for s in TRUSTED_SOURCES]
 
-        # Try Gemini API
-        if self._client:
-            try:
-                response = self._client.generate_content(full_prompt)
-                if response and response.text:
-                    resp_text = response.text
-                    # Check if response was domain redirected
-                    is_redirect = HEALTHCARE_ONLY_REJECTION_MESSAGE in resp_text
-                    return resp_text, "gemini_api", False, is_medicine, not is_redirect, "high", None, verified_source_names
-            except Exception as e:
-                logger.warning(f"Gemini GenerativeModel call failed: {e}. Trying direct REST fallback...")
-
-        # Direct REST fallback
+        # Try fast direct Gemini REST call (strict 4s timeout, no SDK retry hang)
         if self.api_key:
             direct_reply = self._call_gemini_direct(full_prompt)
             if direct_reply:
@@ -1160,7 +1166,51 @@ class AIService:
         # 9. CLINICAL RULE-BASED FALLBACK (Offline / Demo)
         # -------------------------------------------------------------
         text_lower = cleaned.lower()
-        if "fever" in text_lower or "temperature" in text_lower:
+        has_negated_fever = any(neg in text_lower for neg in ["no fever", "without fever", "not fever", "not having fever"])
+
+        if any(k in text_lower for k in ["stomach", "abdominal", "abdomen", "tummy", "belly", "gastric", "acidity", "indigestion", "heartburn", "bloating"]):
+            reply = (
+                "### Understanding Stomach & Abdominal Pain\n"
+                "Stomach or abdominal pain is discomfort felt anywhere between the chest and pelvic region. "
+                "It commonly relates to indigestion, excess stomach acid, gas, gastritis, or mild gastrointestinal irritation.\n\n"
+                "### Potential Causes\n"
+                "- **Acidity, Gastritis, or Indigestion:** Burning or aching upper abdominal discomfort, often after spicy, oily, or delayed meals.\n"
+                "- **Gas & Bloating:** Cramping pain caused by trapped gas or dietary triggers.\n"
+                "- **Gastroenteritis (Stomach Infection):** Cramps accompanied by nausea, vomiting, or loose stools.\n\n"
+                "### General Care & Safe Precautions\n"
+                "- **Light Diet & Hydration:** Sip plain water, clear soups, or ORS; eat bland foods (rice, toast, bananas) and avoid spicy, fried, or caffeinated items.\n"
+                "- **Warm Compress:** A warm heating pad on the abdomen may help ease mild muscular or gas cramps.\n"
+                "- **Medication Caution:** Avoid taking NSAID painkillers (like ibuprofen or aspirin) on an empty stomach, as they can irritate the stomach lining.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Severe, sudden, or worsening sharp pain (especially in the lower right abdomen).\n"
+                "- Pain accompanied by persistent vomiting, blood in stool or vomit, high fever, yellowing of eyes/skin, or inability to keep fluids down.\n\n"
+                "*Source: MedlinePlus & WHO Clinical Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["headache", "migraine", "head pain"]):
+            reply = (
+                "### Understanding Headache & Migraine\n"
+                "Headaches range from mild tension headaches (tightness around the forehead or neck) to migraines "
+                "(throbbing pain often on one side, sometimes with light sensitivity or nausea).\n\n"
+                "### General Care & Relief\n"
+                "- **Rest in a Quiet, Dim Room:** Reduces sensory triggers, especially for migraines.\n"
+                "- **Hydration & Regular Meals:** Dehydration and skipped meals are very common triggers.\n"
+                "- **Cold or Warm Compress:** A cool cloth on the forehead or warm compress on tight neck muscles can help.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Sudden, severe 'thunderclap' headache, or headache with fever, stiff neck, confusion, vision changes, or weakness.\n\n"
+                "*Source: MedlinePlus & NHS Clinical Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["vomit", "nausea", "diarrhea", "loose motion", "food poisoning"]):
+            reply = (
+                "### Understanding Nausea, Vomiting & Diarrhea\n"
+                "These symptoms commonly result from mild viral gastroenteritis or foodborne irritation and can quickly lead to fluid loss.\n\n"
+                "### General Care & Hydration\n"
+                "- **Small, Frequent Sips:** Sip Oral Rehydration Salts (ORS) or water slowly every few minutes rather than drinking large amounts at once.\n"
+                "- **Bland Recovery Foods:** Once vomiting settles, try bananas, plain rice, toast, or curd.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Signs of dehydration (dizziness, dry mouth, minimal urination), blood in stool/vomit, high fever, or symptoms lasting over 48 hours.\n\n"
+                "*Source: WHO Oral Rehydration & MedlinePlus Guidelines.*"
+            )
+        elif ("fever" in text_lower or "temperature" in text_lower) and not has_negated_fever:
             reply = (
                 "### Understanding Fever\n"
                 "A fever is a temporary elevation in body temperature (typically 100.4°F / 38°C or higher), "
@@ -1206,6 +1256,85 @@ class AIService:
                 "### Critical Warning Signs\n"
                 "Seek immediate emergency evaluation for confusion, sunken eyes, rapid heart rate, inability to retain fluids, or absence of urination for 8+ hours.\n\n"
                 "*Source: WHO Oral Rehydration Therapy Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["diabetes", "blood sugar", "glucose", "hba1c", "insulin"]):
+            reply = (
+                "### Understanding Diabetes & Blood Sugar Management\n"
+                "Diabetes affects how the body regulates blood glucose. Consistent monitoring, nutrition, and prescribed medication help prevent complications.\n\n"
+                "### General Care & Monitoring\n"
+                "- **Balanced Meals:** Focus on high-fiber vegetables, whole grains, and lean proteins; limit refined sugars and sweetened drinks.\n"
+                "- **Regular Physical Activity:** Moderate walking or exercise as cleared by your doctor improves insulin sensitivity.\n"
+                "- **Medication Adherence:** Take prescribed diabetes medications or insulin on schedule; never adjust doses without medical supervision.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Very low blood sugar symptoms (shakiness, sweating, confusion) or dangerously high readings with vomiting, fruity breath, or drowsiness.\n\n"
+                "*Source: WHO & MedlinePlus Diabetes Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["blood pressure", "hypertension", "high bp", "low bp"]) or re.search(r"\bbp\b", text_lower):
+            reply = (
+                "### Understanding Blood Pressure\n"
+                "Normal adult blood pressure is generally around 120/80 mmHg. Persistent readings of 140/90 mmHg or higher indicate hypertension, while very low readings can cause dizziness.\n\n"
+                "### General Care & Lifestyle Measures\n"
+                "- **Sodium & Diet:** Reduce excess salt and processed foods; include potassium-rich fruits and vegetables.\n"
+                "- **Monitoring & Rest:** Check BP while seated quietly for 5 minutes and keep a log for your doctor.\n"
+                "- **Medication Consistency:** Never stop blood pressure medication abruptly without physician guidance.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Readings above **180/120 mmHg**, or BP changes accompanied by chest pain, shortness of breath, severe headache, or fainting.\n\n"
+                "*Source: WHO & AHA Blood Pressure Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["back pain", "joint pain", "knee pain", "neck pain", "body pain", "muscle pain", "arthritis", "sprain"]):
+            reply = (
+                "### Understanding Muscle, Back & Joint Pain\n"
+                "Musculoskeletal pain commonly arises from muscle strain, poor posture, overuse, minor sprains, or joint inflammation.\n\n"
+                "### General Care & Safe Relief\n"
+                "- **Gentle Rest & Posture:** Avoid heavy lifting or sudden twisting; maintain ergonomic sitting and sleeping posture.\n"
+                "- **Ice or Warm Compress:** Use cold packs during the first 24–48 hours for acute swelling, or warm compresses for muscle stiffness.\n"
+                "- **Gentle Mobility:** Light stretching once acute pain eases helps prevent stiffness.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Pain following a fall or accident, numbness/tingling in legs or arms, severe swelling, or inability to bear weight.\n\n"
+                "*Source: MedlinePlus & NHS Clinical Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["rash", "itch", "itching", "allergy", "allergic", "hives", "eczema", "skin"]):
+            reply = (
+                "### Understanding Skin Rashes, Itching & Allergies\n"
+                "Skin irritation, hives, or rashes often result from contact allergens, mild infections, dry skin, heat, or food/medication sensitivities.\n\n"
+                "### General Care & Precautions\n"
+                "- **Avoid Scratching & Triggers:** Keep nails trimmed, wear loose cotton clothing, and avoid harsh scented soaps or suspected triggers.\n"
+                "- **Soothing Care:** Cool compresses and gentle fragrance-free moisturizers help calm mild itching.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Rapidly spreading hives with **swelling of lips, tongue, or throat**, breathing difficulty, or high fever.\n\n"
+                "*Source: MedlinePlus & WHO Clinical Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["sore throat", "throat", "tonsil", "ear pain", "tooth", "toothache"]):
+            reply = (
+                "### Understanding Throat, Ear & Dental Discomfort\n"
+                "Sore throat and ear discomfort are often linked to viral infections or sinus congestion, while toothache usually stems from dental decay or gum inflammation.\n\n"
+                "### General Care & Relief\n"
+                "- **Warm Saltwater Gargles:** Helps soothe throat and gum irritation several times a day.\n"
+                "- **Hydration & Soft Foods:** Drink warm water or clear broths and avoid very cold, spicy, or hard foods.\n\n"
+                "### When to Seek Immediate Medical Attention\n"
+                "- Difficulty swallowing or breathing, facial swelling, high fever, or severe pain lasting over 2–3 days.\n\n"
+                "*Source: NHS & MedlinePlus Clinical Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["sleep", "insomnia", "stress", "anxiety", "fatigue", "tired", "weakness"]):
+            reply = (
+                "### Understanding Sleep, Fatigue & Stress\n"
+                "Poor sleep, daytime fatigue, or stress can affect energy, concentration, immunity, and blood pressure.\n\n"
+                "### General Care & Healthy Habits\n"
+                "- **Sleep Hygiene:** Keep consistent sleep/wake times, dim screens 1 hour before bed, and avoid late-evening caffeine.\n"
+                "- **Hydration & Balanced Nutrition:** Check hydration and regular meals, as anemia, thyroid issues, or vitamin deficiencies can also cause fatigue.\n\n"
+                "### When to Seek Medical Attention\n"
+                "- Persistent fatigue lasting over 2 weeks, unexplained weight change, shortness of breath, or severe mood distress.\n\n"
+                "*Source: WHO & MedlinePlus Health Guidelines.*"
+            )
+        elif any(k in text_lower for k in ["diet", "nutrition", "healthy eating", "balanced diet", "protein", "vitamin"]):
+            reply = (
+                "### Healthy Diet & Nutrition Guidelines\n"
+                "A balanced diet supports immunity, energy, and long-term heart and metabolic health.\n\n"
+                "### Core Recommendations\n"
+                "- **Fruits & Vegetables:** Aim for a variety of colorful vegetables and whole fruits daily for fiber and micronutrients.\n"
+                "- **Whole Grains & Lean Proteins:** Choose whole wheat, brown rice, millets, lentils, beans, eggs, fish, or low-fat dairy.\n"
+                "- **Limit Sugar, Salt & Trans Fats:** Keep added sugar and excess salt low and stay well hydrated with plain water.\n\n"
+                "*Source: WHO Healthy Diet Guidelines.*"
             )
         else:
             if language == "kn":

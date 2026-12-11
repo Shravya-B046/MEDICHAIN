@@ -318,7 +318,7 @@
     <!-- Core Scripts with Cache Buster -->
     <script src="js/api.js?v=20261121_live2"></script>
     <script src="js/script.js?v=20261121_live2"></script>
-    <script src="js/accessibility.js?v=2.8"></script>
+    <script src="js/accessibility.js?v=2.9"></script>
 
     <!-- Embedded Fail-Safe Assistant Handler (Direct & Resilient) -->
     <script>
@@ -492,7 +492,7 @@
 
             // Handle global website commands, logout, location checks, & website-question navigation in chat
             if (!fileToUpload && question && window.MedichainA11y && typeof window.MedichainA11y.handleGlobalCommand === "function") {
-                var cmdResult = window.MedichainA11y.handleGlobalCommand(question, { allowSamePageNotice: false });
+                var cmdResult = window.MedichainA11y.handleGlobalCommand(question, { allowSamePageNotice: false, chatContext: true });
                 if (cmdResult) {
                     var replyText = (typeof cmdResult === "object" && cmdResult.message) ? cmdResult.message : "✓ Command executed.";
                     var cmdMsg = document.createElement("div");
@@ -521,27 +521,35 @@
                 : (window.location.hostname === "localhost" ? "http://localhost:8000" : "http://127.0.0.1:8000");
 
             try {
+                var controller = new AbortController();
+                var fetchTimeout = setTimeout(function () { controller.abort(); }, 15000);
                 var res;
-                if (fileToUpload) {
-                    var formData = new FormData();
-                    formData.append("file", fileToUpload);
-                    if (question) formData.append("message", question);
-                    formData.append("history", JSON.stringify(assistantChatHistory));
-                    formData.append("language", currentLanguage);
-                    res = await fetch(apiUrl + "/api/assistant/upload", {
-                        method: "POST",
-                        body: formData
-                    });
-                } else {
-                    res = await fetch(apiUrl + "/api/assistant/chat", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                        body: JSON.stringify({
-                            message: question,
-                            history: assistantChatHistory,
-                            language: currentLanguage
-                        })
-                    });
+                try {
+                    if (fileToUpload) {
+                        var formData = new FormData();
+                        formData.append("file", fileToUpload);
+                        if (question) formData.append("message", question);
+                        formData.append("history", JSON.stringify(assistantChatHistory));
+                        formData.append("language", currentLanguage);
+                        res = await fetch(apiUrl + "/api/assistant/upload", {
+                            method: "POST",
+                            body: formData,
+                            signal: controller.signal
+                        });
+                    } else {
+                        res = await fetch(apiUrl + "/api/assistant/chat", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                            body: JSON.stringify({
+                                message: question,
+                                history: assistantChatHistory,
+                                language: currentLanguage
+                            }),
+                            signal: controller.signal
+                        });
+                    }
+                } finally {
+                    clearTimeout(fetchTimeout);
                 }
 
                 if (typingMsg.parentNode) typingMsg.parentNode.removeChild(typingMsg);
@@ -669,13 +677,18 @@
             } catch (err) {
                 if (typingMsg.parentNode) typingMsg.parentNode.removeChild(typingMsg);
                 if (sendBtn) sendBtn.disabled = false;
-                input.focus();
+                if (input) input.focus();
+
+                var isTimeout = err && err.name === "AbortError";
+                var errDetail = isTimeout
+                    ? "Request timed out after 15 seconds (backend did not respond)."
+                    : (err && err.message ? err.message : "Network error");
 
                 var errMsg = document.createElement("div");
                 errMsg.className = "message bot-message";
                 errMsg.innerHTML = `
-                <p style="color: #b91c1c;"><strong>⚠️ Connection Notice:</strong> Unable to reach the clinical assistant service (${err.message}).</p>
-                <p style="font-size: 13px; margin-top: 6px; color: #64748b;">Please verify that the backend is active at <code>http://127.0.0.1:8000</code>.</p>
+                <p style="color: #b91c1c;"><strong>⚠️ Connection Notice:</strong> Unable to reach the clinical assistant service (${errDetail}).</p>
+                <p style="font-size: 13px; margin-top: 6px; color: #64748b;">Backend appears offline on port <code>8000</code>. Start it in PowerShell with:<br><code>cd D:\\Hachathon\\MEDICHAIN\\Backend; python main.py</code></p>
             `;
                 chatMessages.appendChild(errMsg);
             }
@@ -966,45 +979,7 @@
             btn.innerHTML = "<span>⏹️</span> <span>Stop Speaking</span>";
             btn.setAttribute("title", "Speaking out loud... Click to stop");
             showTeleprompter(textToSpeak);
-
-            var lower = textToSpeak.toLowerCase();
-            var audioFile = null;
-
-            if (lower.indexOf("dehydration") !== -1 || lower.indexOf("oral rehydration") !== -1 || lower.indexOf("thirst") !== -1) {
-                audioFile = "audio/dehydration.wav";
-            } else if (lower.indexOf("paracetamol") !== -1 || lower.indexOf("acetaminophen") !== -1) {
-                audioFile = "audio/paracetamol.wav";
-            } else if (lower.indexOf("metformin") !== -1) {
-                audioFile = "audio/metformin.wav";
-            } else if (lower.indexOf("welcome") !== -1 || lower.indexOf("digital healthcare assistant") !== -1) {
-                audioFile = "audio/welcome.wav";
-            } else if (lower.indexOf("emergency") !== -1 || lower.indexOf("stroke") !== -1 || lower.indexOf("heart attack") !== -1) {
-                audioFile = "audio/emergency.wav";
-            } else if (lower.indexOf("fever") !== -1 || lower.indexOf("temperature") !== -1) {
-                audioFile = "audio/fever.wav";
-            } else if (lower.indexOf("diet") !== -1 || lower.indexOf("nutrition") !== -1 || lower.indexOf("balanced") !== -1) {
-                audioFile = "audio/diet.wav";
-            }
-
-            if (audioFile) {
-                var audio = new Audio(audioFile);
-                activeAudioPlayer = audio;
-                audio.onended = function () {
-                    stopSpeaking();
-                };
-                audio.onerror = function () {
-                    playViaSpeechSynthesis(textToSpeak, btn);
-                };
-                var p = audio.play();
-                if (p !== undefined) {
-                    p.catch(function (e) {
-                        console.warn("Direct HTML5 audio playback fallback:", e);
-                        playViaSpeechSynthesis(textToSpeak, btn);
-                    });
-                }
-            } else {
-                playViaSpeechSynthesis(textToSpeak, btn);
-            }
+            playViaSpeechSynthesis(textToSpeak, btn);
         }
 
         function toggleLangMenu() {

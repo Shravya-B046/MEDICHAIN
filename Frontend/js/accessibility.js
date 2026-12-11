@@ -601,7 +601,8 @@
     // -------------------------------------------------------------------------
     // 4. SPACEBAR UNIVERSAL VOICE ROUTER & PROMPT NAVIGATION
     // -------------------------------------------------------------------------
-    function detectNavigationTarget(text) {
+    function detectNavigationTarget(text, options) {
+        options = options || {};
         var lower = (text || "").toLowerCase().replace(/[.,!?]+$/g, "").trim();
         if (!lower) return null;
 
@@ -651,9 +652,10 @@
         var wordCount = lower.split(/\s+/).length;
         var hasNavIntent = /\b(navigate(\s+me)?\s+to|go\s+(back\s+)?to|take\s+me\s+to|bring\s+me\s+to|switch\s+to|move\s+to|redirect(\s+me)?\s+to|open(\s+up)?|show(\s+me)?|visit)\b/.test(lower);
 
-        // Distinguish clinical medical questions (e.g., "What should I do in chest pain emergency?") from website tasks
+        // Distinguish clinical medical questions (or any chat query without explicit nav intent) from website tasks
         var isClinicalQuestion = /^(what\s+is|what\s+are|what\s+should|why\s+|explain\s+my|symptoms\s+of|side\s+effects\s+of|dosage\s+of|tell\s+me\s+about\s+(paracetamol|metformin|fever|dehydration|cough))\b/.test(lower) && !hasNavIntent;
         if (isClinicalQuestion) return null;
+        if (options.chatContext && !hasNavIntent) return null;
 
         for (var w = 0; w < websiteTaskRoutes.length; w++) {
             if (websiteTaskRoutes[w].re.test(lower)) {
@@ -748,7 +750,7 @@
 
         // 5. Screen Guide / "What is on this screen" / "What to click" / "Where to click" / "How to chat" / Page Summary
         if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there|happening|going\s*on)|what\s+does\s+this\s+page\s+do|what\s+can\s+i\s+(do|click|say|ask)|what\s+to\s+(click|do|press)|where\s+(to|should\s+i)\s+(click|type|chat|speak|press)|how\s+(do\s+i|can\s+i|to)\s+(chat|talk|ask|type|speak|use(\s+the)?\s+(assistant|ai|chat)|send\s+a?\s*message)|tell\s+me\s+what\s*(all\s*)?(is\s+here|to\s+click|to\s+do)|explain\s+this\s+(page|screen)|guide\s+me|voice\s+guide|what\s+is\s+medichain)\b/.test(lower) ||
-            /^(read|read page|read summary|read screen|read report|read result|summary|status|repeat|read again|guide)$/.test(lower)) {
+            /^(what can i do|read|read page|read summary|read screen|read report|read result|summary|status|repeat|read again|guide)$/.test(lower)) {
             playTone("nav");
             if (/\b(what\s*(is|all\s*is|\'s)?\s*(on\s*(this\s*)?(screen|page|tab)|here|there)|what\s+can\s+i\s+(click|do|ask)|what\s+to\s+(click|do|press)|where\s+(to|should\s+i)\s+(click|type|chat|speak|press)|how\s+(do\s+i|can\s+i|to)\s+(chat|talk|ask|type|speak|use|send)|tell\s+me\s+what|guide|buttons)\b/.test(lower)) {
                 speakText(buildLiveScreenGuide());
@@ -794,7 +796,7 @@
 
         // 8. Website Navigation / Task Questions ("navigate me to...", "where can I upload report?", etc.)
         var currentKey = getCurrentPageKey();
-        var navTarget = detectNavigationTarget(lower);
+        var navTarget = detectNavigationTarget(lower, options);
         if (navTarget) {
             var isAdminUser = getPortalRoleKey() === "admin";
             var isAdminTarget = navTarget.url.indexOf("admin") === 0 || navTarget.url.indexOf("dispatch") === 0 || navTarget.url.indexOf("resources") === 0;
@@ -1780,6 +1782,12 @@
                     firstBotMsg.appendChild(guideNote);
                 }
             }
+            setTimeout(function () {
+                var chatInp = document.getElementById("userInput");
+                if (chatInp && getActiveSpeechLang() === "en-IN") {
+                    chatInp.placeholder = "Press SPACEBAR anywhere to speak & chat, or type your health question...";
+                }
+            }, 150);
         }
         attachAutoObservers();
         attachGlobalKeyboardShortcuts();
