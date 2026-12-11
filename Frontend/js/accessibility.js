@@ -374,7 +374,7 @@
             assistant: "At the top are Language selector, Upload Image or File, and Clear Chat. In the middle are chat replies with Speak Out Loud buttons. At the bottom chat bar, the plus button on the left attaches images or reports, middle box is for typing, mic button is on the right, and Send is at far right. Press Spacebar anytime to ask a health question, say Click Clear Chat, or say What is on this screen.",
             resources: "At the top are 6 cards showing Total Beds, Available Beds, Occupied Beds, ICU Beds, Doctors On Duty, and Ambulances. Below are a search box, category filter, Refresh Data button, and the resource details table. Press Spacebar anytime and say What is on this screen, Click Refresh Data, or Read summary.",
             emergency: "At the top are 4 emergency overview cards. In the middle is the emergency request form with Emergency Type, Triage Priority, Incident Location with Use Current Location button, Destination Hospital, and red Submit Emergency Request button. Below are case filter tabs with Dispatch and Resolve buttons. Press Spacebar anytime and say What is on this screen, Click Use Current Location, or say any tab name.",
-            reports: "This screen has three sections from top to bottom. Top section, Upload Medical Report: has Choose File to pick a PDF or image, a blue Analyze Report button below it, and a green Browse Reports Folder button beside it. Middle section, Preliminary Analysis: shows your report summary. Bottom section, Multi-Report Comparison: has Load Sample Reports at top right, Report 1 and Report 2 upload slots, Add Report button, and Compare Reports button. Press Spacebar anytime to speak — say What is on this screen, Click Load Sample Reports, Click Analyze Report, Click Browse Reports Folder, or say any tab name.",
+            reports: "This screen has three sections from top to bottom. Top section, Upload Medical Report: has Choose File to open File Explorer and upload a PDF, JPG, or PNG report, and the blue Analyze Report button directly below it. Middle section, Preliminary Analysis: shows your scanned report summary. Bottom section, Multi-Report Comparison: has Load Sample Reports at top right, Report 1 and Report 2 upload slots, Add Report button, and Compare Reports button. Press Spacebar anytime to talk — say What is on this screen, Click Choose File, Click Analyze Report, Click Load Sample Reports, or say any tab name.",
             admin: "At the top are 4 Platform Overview cards, followed by 3 shortcut cards to Manage Hospitals, View Emergencies, and View Reports. Below is the Register a New Hospital form with Add Hospital button and the Registered Hospitals table. Press Spacebar anytime and say What is on this screen, Click Manage Hospitals, or say any tab name."
         };
         return descriptions[key] || "Press Spacebar anytime to speak a voice command, ask what is on this screen, or open another tab.";
@@ -461,7 +461,11 @@
         playTone("success");
         var el = best.el;
         if (el.tagName === "INPUT" && el.type === "file") {
-            speakText("Opening File Explorer for " + best.label + ". Press Spacebar once back in MEDICHAIN anytime to continue using the voice guide.");
+            if (el.id === "reportFile" && typeof global.openReportsFileExplorer === "function") {
+                global.openReportsFileExplorer(false, false);
+                return true;
+            }
+            speakText("Opening File Explorer for " + best.label + ". On the left side are Desktop, Downloads, and Documents; select your PDF or image report file on the right and click Open or press Enter to upload it. Press Spacebar once back in MEDICHAIN anytime.");
             setTimeout(function () {
                 try { el.click(); } catch (e) { }
             }, 650);
@@ -779,7 +783,7 @@
         if (navTarget) {
             if (navTarget.url.indexOf(currentKey) === 0 && !options.allowSamePageNotice) {
                 playTone("nav");
-                speakText("You are already in the " + navTarget.label + " tab. " + (currentKey === "reports" ? "Press Spacebar and say Open File Explorer, or say Select followed by a report name, or Analyze Report." : ""), {
+                speakText("You are already in the " + navTarget.label + " tab. " + (currentKey === "reports" ? "Press Spacebar and say Click Choose File to open File Explorer, or say Click Analyze Report, or What is on this screen." : ""), {
                     onDone: function () { }
                 });
                 return { handled: true, message: "📍 You are already in the " + navTarget.label + " tab." };
@@ -825,11 +829,10 @@
                         return;
                     }
                 }
-                if (/\b(file\s*explorer|open\s+explorer|browse\s+folder|open\s+folder|connect\s+folder|choose\s+folder|pick\s+folder|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower)) {
+                if (/\b(file\s*explorer|open\s+explorer|browse|upload(\s+a|\s+my)?\s*(report|file)?|choose\s+file|pick\s+file)\b/.test(lower)) {
                     if (typeof global.openReportsFileExplorer === "function") {
-                        var preferFolder = /\b(folder|directory)\b/.test(lower);
                         playTone("success");
-                        global.openReportsFileExplorer(preferFolder, false);
+                        global.openReportsFileExplorer(false, false);
                         return;
                     }
                 }
@@ -1291,7 +1294,7 @@
             if (getCurrentPageKey() === "reports" && (e.code === "KeyO" || e.code === "KeyF") && !isTyping && !e.ctrlKey && !e.altKey && !e.metaKey) {
                 e.preventDefault();
                 if (typeof global.openReportsFileExplorer === "function") {
-                    global.openReportsFileExplorer(e.code === "KeyF", true);
+                    global.openReportsFileExplorer(false, true);
                 }
                 return;
             }
