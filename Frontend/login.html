@@ -1122,6 +1122,25 @@
                         ? event.results[0][0].transcript
                         : "";
                     voiceAuthState = "idle";
+                    var lowerClose = (transcript || "").toLowerCase().replace(/[.,!?]+$/g, "").trim();
+                    if (/^(?:please\s+)?(?:close|exit|quit|shut\s*down|turn\s*off)(?:\s+(?:the\s+|all\s+)?(?:medichain|medi\s*chain|med\s*chain|medicine|everything|all|app|application|website|window|tab))?$/.test(lowerClose)) {
+                        try {
+                            if (typeof BroadcastChannel !== "undefined") {
+                                new BroadcastChannel("medichain_lifecycle").postMessage({ type: "CLOSE_ALL", ts: Date.now() });
+                            }
+                            localStorage.setItem("medichain_close_signal", String(Date.now()));
+                        } catch (e) { }
+                        speakLoginPrompt("Closing MEDICHAIN.", function () {
+                            try { window.open("", "_self"); } catch (e) { }
+                            try { window.close(); } catch (e) { }
+                            setTimeout(function () {
+                                if (!window.closed) {
+                                    speakLoginPrompt("MEDICHAIN closed. Press Alt plus F4 or Control plus W to close this browser tab.");
+                                }
+                            }, 300);
+                        });
+                        return;
+                    }
                     presentVoiceConfirmation(transcript);
                 };
 

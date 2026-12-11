@@ -813,27 +813,91 @@
         });
     }
 
+    function attemptWindowCloseAll() {
+        try { window.open("", "_self"); } catch (e) { }
+        try { window.close(); } catch (e) { }
+    }
+
+    function renderClosedOverlayScreen() {
+        if (!document.body || document.getElementById("medichainClosedOverlay")) return;
+        document.body.innerHTML =
+            '<div id="medichainClosedOverlay" role="main" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b1120;color:#f8fafc;padding:28px;text-align:center;font-family:Segoe UI,Arial,sans-serif;">' +
+            '  <div style="max-width:520px;background:#111827;border:2px solid #facc15;border-radius:16px;padding:32px;box-shadow:0 12px 36px rgba(0,0,0,0.45);">' +
+            '    <div style="font-size:44px;margin-bottom:10px;">🛡️</div>' +
+            '    <h1 style="margin:0 0 10px 0;color:#fde047;font-size:26px;">MEDICHAIN Closed</h1>' +
+            '    <p style="margin:0 0 16px 0;color:#e2e8f0;font-size:15px;line-height:1.6;">All MEDICHAIN sessions and voice services have been safely closed.</p>' +
+            '    <p style="margin:0 0 22px 0;color:#cbd5e1;font-size:13.5px;line-height:1.5;">Browser security prevents closing a regular tab automatically. Press <strong>Ctrl + W</strong> or <strong>Alt + F4</strong> to close this window, or install MEDICHAIN as a standalone App for automatic window closing.</p>' +
+            '    <a href="index.html" style="display:inline-block;padding:12px 22px;background:#facc15;color:#0b1120;border-radius:10px;font-weight:800;text-decoration:none;font-size:14px;">Reopen MEDICHAIN</a>' +
+            '  </div>' +
+            '</div>';
+    }
+
+    function performRemoteCloseCleanup() {
+        stopAllSpeech();
+        if (activeVoiceRec) {
+            try { activeVoiceRec.abort(); } catch (e) { }
+            activeVoiceRec = null;
+            isVoiceCapturing = false;
+        }
+        attemptWindowCloseAll();
+        setTimeout(function () {
+            if (!window.closed) {
+                renderClosedOverlayScreen();
+            }
+        }, 250);
+    }
+
+    (function initLifecycleChannel() {
+        try {
+            if (typeof BroadcastChannel !== "undefined") {
+                var bc = new BroadcastChannel("medichain_lifecycle");
+                bc.onmessage = function (ev) {
+                    if (ev && ev.data && ev.data.type === "CLOSE_ALL") {
+                        performRemoteCloseCleanup();
+                    }
+                };
+                global._medichainLifecycleBC = bc;
+            }
+        } catch (e) { }
+        window.addEventListener("storage", function (ev) {
+            if (ev && ev.key === "medichain_close_signal" && ev.newValue) {
+                performRemoteCloseCleanup();
+            }
+        });
+    })();
+
+    function broadcastCloseAllTabs() {
+        try {
+            if (global._medichainLifecycleBC) {
+                global._medichainLifecycleBC.postMessage({ type: "CLOSE_ALL", ts: Date.now() });
+            }
+        } catch (e) { }
+        try {
+            localStorage.setItem("medichain_close_signal", String(Date.now()));
+        } catch (e) { }
+    }
+
     function executeCloseAppByVoice(shouldLogoutFirst) {
         playTone("nav");
-        if (shouldLogoutFirst) {
-            localStorage.removeItem("medichain_auth");
-            sessionStorage.removeItem("medichain_auth");
-            localStorage.removeItem("medichain_token");
-            sessionStorage.removeItem("medichain_token");
-            localStorage.removeItem("medichain_user");
-            sessionStorage.removeItem("medichain_user");
-            sessionStorage.removeItem("medichain_welcomed_once");
-        }
-        // Attempt synchronous window.close() inside voice callback + standalone app context
-        speakText(shouldLogoutFirst ? "Logging out and closing MEDICHAIN." : "Closing MEDICHAIN.", {
+        localStorage.removeItem("medichain_auth");
+        sessionStorage.removeItem("medichain_auth");
+        localStorage.removeItem("medichain_token");
+        sessionStorage.removeItem("medichain_token");
+        localStorage.removeItem("medichain_user");
+        sessionStorage.removeItem("medichain_user");
+        sessionStorage.removeItem("medichain_welcomed_once");
+        broadcastCloseAllTabs();
+
+        // Try immediate close inside voice command completion + fallback notice if in a standard tab
+        speakText(shouldLogoutFirst ? "Logging out and closing MEDICHAIN." : "Closing everything in MEDICHAIN.", {
             onDone: function () {
-                try { window.open("", "_self"); } catch (e) { }
-                try { window.close(); } catch (e) { }
+                attemptWindowCloseAll();
                 setTimeout(function () {
                     if (!window.closed) {
-                        speakText("Browser security keeps normal tabs open. Press Alt plus F4 or Control plus W to close this window, or install MEDICHAIN as a desktop app.");
+                        renderClosedOverlayScreen();
+                        speakText("All MEDICHAIN sessions are closed. Because this is a regular browser tab, press Alt plus F4 or Control plus W to close this window.");
                     }
-                }, 350);
+                }, 300);
             }
         });
     }
@@ -901,14 +965,15 @@
             return true;
         }
 
-        // 2. Close / Exit App & Logout / Sign out
-        if (/\b(log\s*out|sign\s*out|logout|signout)\b/.test(lower) && /\b(close|exit|quit)\b/.test(lower)) {
+        // 2. Close / Exit App & Logout / Sign out (includes common SpeechRecognition variants for "MEDICHAIN")
+        var closeStrictBrandRe = /(medichain|medi\s*chain|med\s*chain|medical\s*chain|mary\s*chain|my\s*chain|everything|the\s+app|this\s+app|web\s*app|this\s+tab|this\s+window|website)/;
+        if (/\b(log\s*out|sign\s*out|logout|signout)\b/.test(lower) && /\b(close|exit|quit|shut\s*down|turn\s*off)\b/.test(lower)) {
             executeCloseAppByVoice(true);
             return true;
         }
-        if (/^(close|exit|quit)(\s+(the\s+)?(app|application|medichain|website|site|web\s*app|browser|window|tab|program))?$/.test(lower) ||
-            /\b(close\s+(the\s+)?(app|application|medichain|website|web\s*app|this\s+tab|this\s+window)|exit\s+(the\s+)?(app|application|medichain|website|web\s*app)|quit\s+(the\s+)?(app|medichain))\b/.test(lower)) {
-            executeCloseAppByVoice(false);
+        if (/^(?:please\s+)?(?:close|exit|quit|shut\s*down|turn\s*off)(?:\s+(?:the\s+|all\s+)?(?:medichain|medi\s*chain|med\s*chain|medical\s*chain|mary\s*chain|my\s*chain|medicine|medicin|everything|all|app|application|website|site|web\s*app|browser|window|tab|program))?$/.test(lower) ||
+            new RegExp("\\b(close|exit|quit|shut\\s*down|turn\\s*off)\\s+(the\\s+|all\\s+)?" + closeStrictBrandRe.source + "\\b").test(lower)) {
+            executeCloseAppByVoice(true);
             return true;
         }
         if (/\b(log\s*out|sign\s*out|logout|signout)\b/.test(lower)) {
