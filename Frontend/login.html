@@ -1225,6 +1225,9 @@
             const paramMode = params.get("mode");
             if (paramMode === "accessible" || paramMode === "standard") {
                 localStorage.setItem("medichain_mode", paramMode);
+                if (paramMode === "accessible") {
+                    localStorage.setItem("medichain_autospeak", "true");
+                }
             }
             const activeMode = localStorage.getItem("medichain_mode") || "standard";
             const modeLabel = document.getElementById("activeModeLabel");

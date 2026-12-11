@@ -239,13 +239,49 @@
     var pendingAutoSpeech = null;
     var gestureUnlockAttached = false;
 
+    function showAudioUnlockBanner() {
+        if (!document.body || document.getElementById("a11yAudioUnlockBanner")) return;
+        var banner = document.createElement("button");
+        banner.id = "a11yAudioUnlockBanner";
+        banner.type = "button";
+        banner.style.cssText = "position:fixed;bottom:18px;right:18px;z-index:99999;padding:12px 16px;border-radius:10px;background:#0f172a;color:#fde047;border:2px solid #facc15;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.28);";
+        banner.textContent = "🔊 Click here to enable Voice Audio";
+        banner.onclick = function () {
+            banner.remove();
+            if (pendingAutoSpeech) {
+                var queued = pendingAutoSpeech;
+                pendingAutoSpeech = null;
+                speakText(queued.text, queued.options);
+            } else {
+                speakText(getPageGreeting(getCurrentPageKey()));
+            }
+        };
+        document.body.appendChild(banner);
+    }
+
+    function removeAudioUnlockBanner() {
+        var b = document.getElementById("a11yAudioUnlockBanner");
+        if (b) b.remove();
+    }
+
     function attachSpeechUnlockHandler() {
+        showAudioUnlockBanner();
         if (gestureUnlockAttached) return;
         gestureUnlockAttached = true;
-        var unlock = function () {
+        var unlock = function (ev) {
+            if (ev && ev.type === "keydown" && ev.code === "Space") {
+                // Spacebar activates the voice mic directly; don't talk over it
+                pendingAutoSpeech = null;
+                removeAudioUnlockBanner();
+                gestureUnlockAttached = false;
+                document.removeEventListener("pointerdown", unlock, true);
+                document.removeEventListener("keydown", unlock, true);
+                return;
+            }
             gestureUnlockAttached = false;
             document.removeEventListener("pointerdown", unlock, true);
             document.removeEventListener("keydown", unlock, true);
+            removeAudioUnlockBanner();
             if (pendingAutoSpeech) {
                 var queued = pendingAutoSpeech;
                 pendingAutoSpeech = null;
@@ -275,15 +311,16 @@
             activeSpeechToken++;
             var myToken = activeSpeechToken;
             clearSpeechKeepAlive();
-            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+            removeAudioUnlockBanner();
+            var hadActiveSpeech = Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending);
+            if (hadActiveSpeech) {
                 window.speechSynthesis.cancel();
             }
             if (window.speechSynthesis.paused) {
                 window.speechSynthesis.resume();
             }
 
-            // Always wait 70ms after any cancel() (including external stopSpeaking) so Chrome does not swallow speak()
-            setTimeout(function () {
+            var runSpeak = function () {
                 if (myToken !== activeSpeechToken) return;
 
                 whenVoicesReady(function () {
@@ -339,31 +376,34 @@
                         u.volume = 1.0;
 
                         var chunkStarted = false;
-                        var startWatchdog = setTimeout(function () {
-                            if (chunkStarted || myToken !== activeSpeechToken || retriedLocalVoice) return;
-                            // Chrome TTS hung silently (common with remote Google voices); fall back to local system voice
-                            retriedLocalVoice = true;
-                            try { window.speechSynthesis.cancel(); } catch (e) { }
-                            var allVoices = window.speechSynthesis.getVoices() || [];
-                            voice = allVoices.find(function (v) {
-                                return v.localService && v.lang && v.lang.toLowerCase().startsWith("en");
-                            }) || allVoices.find(function (v) { return v.localService; }) || null;
-                            setTimeout(function () {
-                                if (myToken === activeSpeechToken) speakChunkAt(idx);
-                            }, 60);
-                        }, 1400);
+                        var startWatchdog = null;
+                        // Only apply stall watchdog to remote/network voices; never cancel warm-up of local system voices
+                        if (voice && voice.localService === false) {
+                            startWatchdog = setTimeout(function () {
+                                if (chunkStarted || myToken !== activeSpeechToken || retriedLocalVoice) return;
+                                retriedLocalVoice = true;
+                                try { window.speechSynthesis.cancel(); } catch (e) { }
+                                var allVoices = window.speechSynthesis.getVoices() || [];
+                                voice = allVoices.find(function (v) {
+                                    return v.localService && v.lang && v.lang.toLowerCase().startsWith("en");
+                                }) || allVoices.find(function (v) { return v.localService; }) || null;
+                                setTimeout(function () {
+                                    if (myToken === activeSpeechToken) speakChunkAt(idx);
+                                }, 50);
+                            }, 2600);
+                        }
 
                         u.onstart = function () {
                             chunkStarted = true;
-                            clearTimeout(startWatchdog);
+                            if (startWatchdog) clearTimeout(startWatchdog);
                         };
                         u.onend = function () {
-                            clearTimeout(startWatchdog);
+                            if (startWatchdog) clearTimeout(startWatchdog);
                             if (myToken !== activeSpeechToken) return;
                             speakChunkAt(idx + 1);
                         };
                         u.onerror = function (err) {
-                            clearTimeout(startWatchdog);
+                            if (startWatchdog) clearTimeout(startWatchdog);
                             var errCode = err && err.error ? err.error : "";
                             if (errCode === "canceled" || errCode === "interrupted") {
                                 clearSpeechKeepAlive();
@@ -395,6 +435,9 @@
 
                         global._a11yActiveUtterance = u;
                         window.speechSynthesis.speak(u);
+                        if (window.speechSynthesis.paused) {
+                            window.speechSynthesis.resume();
+                        }
                     }
 
                     speakChunkAt(0);
@@ -404,7 +447,14 @@
                         setTimeout(finishCallback, Math.max(5500, clean.length * 115));
                     }
                 });
-            }, 70);
+            };
+
+            // Preserve synchronous user gesture stack whenever nothing was actively speaking
+            if (hadActiveSpeech) {
+                setTimeout(runSpeak, 45);
+            } else {
+                runSpeak();
+            }
         } catch (e) {
             isSpeakingSequence = false;
             clearSpeechKeepAlive();
@@ -1941,7 +1991,7 @@
         switchToStandard: function () {
             stopAllSpeech();
             localStorage.setItem("medichain_mode", "standard");
-            localStorage.setItem("medichain_autospeak", "false");
+            localStorage.removeItem("medichain_autospeak");
             window.location.reload();
         }
     };
