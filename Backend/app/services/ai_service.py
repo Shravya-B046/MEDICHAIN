@@ -318,7 +318,7 @@ class AIService:
         try:
             import google.generativeai as genai
             genai.configure(api_key=self.api_key, transport="rest")
-            self._client = genai.GenerativeModel("gemini-2.5-flash")
+            self._client = genai.GenerativeModel("gemini-3.5-flash-lite")
             logger.info("Initialized Google Generative AI (Gemini 2.5 Flash) client.")
         except Exception as e:
             logger.warning(f"Could not initialize Gemini SDK client: {e}. Falling back to direct REST transport.")
@@ -631,7 +631,7 @@ class AIService:
         if not self.api_key:
             return ""
 
-        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash"]
+        models_to_try = ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3-flash-preview"]
         for m in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={self.api_key}"
             payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
@@ -644,6 +644,9 @@ class AIService:
                         parts = candidates[0]["content"].get("parts", [])
                         if parts and "text" in parts[0]:
                             return parts[0]["text"]
+            except urllib.error.HTTPError as ex:
+                logger.warning(f"Direct Gemini REST HTTP error on {m}: {ex.code}")
+                continue
             except urllib.error.URLError as ex:
                 logger.warning(f"Direct Gemini REST attempt on {m} failed (network/DNS): {ex}")
                 break
@@ -659,7 +662,7 @@ class AIService:
         b64_data = base64.b64encode(image_bytes).decode("utf-8")
         clean_mime = mime_type if mime_type.startswith("image/") else "image/jpeg"
 
-        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.1-flash-lite"]
+        models_to_try = ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3-flash-preview"]
         for m in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={self.api_key}"
             payload = json.dumps({
@@ -1722,37 +1725,31 @@ class AIService:
             return emergency_reply, "verified_medical_kb", True, is_medicine, True, "high", None, ["WHO Emergency Guidelines", "AHA / ERC Guidelines"]
 
         # -------------------------------------------------------------
-        # 5. MULTI-TURN CONTEXTUAL FOLLOW-UP (e.g. Side Effects of prior medicine)
+        # 5-7. ENGLISH VERIFIED KB SHORTCUTS (skip when non-English requested and Gemini is available)
         # -------------------------------------------------------------
-        side_effects_cues = ["side effect", "side effects", "adverse effect", "adverse reaction", "what happens if i take", "harmful", "risk"]
-        is_asking_side_effects = any(cue in cleaned_lower for cue in side_effects_cues)
+        if language == "en" or not self.api_key:
+            side_effects_cues = ["side effect", "side effects", "adverse effect", "adverse reaction", "what happens if i take", "harmful", "risk"]
+            is_asking_side_effects = any(cue in cleaned_lower for cue in side_effects_cues)
 
-        contextual_med = self._resolve_contextual_medicine(cleaned, history=history, context=context)
-        if contextual_med:
-            med_key, med_data = contextual_med
-            if is_asking_side_effects:
-                se_reply = self._build_side_effects_response(med_data)
-                return se_reply, "verified_medical_kb", False, True, True, "high", med_data["generic_name"], ["MedlinePlus", "FDA Drug Safety"]
-            # If user explicitly asked about the medicine generally
-            if self._is_medicine_query(cleaned) or med_key in cleaned_lower:
-                med_reply = self._build_structured_medicine_kb_response(med_data, True, cleaned)
-                return med_reply, "verified_medical_kb", False, True, True, "high", med_data["generic_name"], ["MedlinePlus", "WHO Model Formulary"]
+            contextual_med = self._resolve_contextual_medicine(cleaned, history=history, context=context)
+            if contextual_med:
+                med_key, med_data = contextual_med
+                if is_asking_side_effects:
+                    se_reply = self._build_side_effects_response(med_data)
+                    return se_reply, "verified_medical_kb", False, True, True, "high", med_data["generic_name"], ["MedlinePlus", "FDA Drug Safety"]
+                if self._is_medicine_query(cleaned) or med_key in cleaned_lower:
+                    med_reply = self._build_structured_medicine_kb_response(med_data, True, cleaned)
+                    return med_reply, "verified_medical_kb", False, True, True, "high", med_data["generic_name"], ["MedlinePlus", "WHO Model Formulary"]
 
-        # -------------------------------------------------------------
-        # 6. MEDICAL DEVICE INQUIRY
-        # -------------------------------------------------------------
-        equip_key, equip_data = self._match_equipment(cleaned)
-        if equip_data:
-            equip_reply = self._build_structured_equipment_response(equip_data)
-            return equip_reply, "verified_medical_kb", False, False, True, "high", equip_data["name"], ["WHO Medical Devices Guidelines"]
+            equip_key, equip_data = self._match_equipment(cleaned)
+            if equip_data:
+                equip_reply = self._build_structured_equipment_response(equip_data)
+                return equip_reply, "verified_medical_kb", False, False, True, "high", equip_data["name"], ["WHO Medical Devices Guidelines"]
 
-        # -------------------------------------------------------------
-        # 7. DIRECT MEDICINE LOOKUP IN VERIFIED KB
-        # -------------------------------------------------------------
-        med_key, med_data, is_exact = self._match_medicine(cleaned)
-        if med_data:
-            kb_reply = self._build_structured_medicine_kb_response(med_data, is_exact, cleaned)
-            return kb_reply, "verified_medical_kb", False, True, True, "high", med_data["generic_name"], ["MedlinePlus", "WHO Model Formulary"]
+            med_key, med_data, is_exact = self._match_medicine(cleaned)
+            if med_data:
+                kb_reply = self._build_structured_medicine_kb_response(med_data, is_exact, cleaned)
+                return kb_reply, "verified_medical_kb", False, True, True, "high", med_data["generic_name"], ["MedlinePlus", "WHO Model Formulary"]
 
         # -------------------------------------------------------------
         # 8. CLINICAL GEMINI AI PROMPT WITH HEALTHCARE GUARDRAILS
@@ -1802,11 +1799,28 @@ class AIService:
             if history_lines:
                 conversation_context = "PRIOR CONVERSATION HISTORY:\n" + "\n".join(history_lines) + "\n\n"
 
+        lang_names = {
+            "kn": "Kannada (ಕನ್ನಡ)",
+            "hi": "Hindi (हिन्दी)",
+            "mr": "Marathi (मराठी)",
+            "ta": "Tamil (தமிழ்)",
+            "te": "Telugu (తెలుగు)",
+            "ml": "Malayalam (മലയാളം)",
+            "bn": "Bengali (বাংলা)",
+            "en": "English (or match the user's inquiry language if written in another language)",
+        }
+        target_language_label = lang_names.get((language or "en").lower(), language or "English")
+
         full_prompt = (
             f"{system_instruction}\n\n"
+            f"MULTILINGUAL RESPONSE REQUIREMENT:\n"
+            f"- Selected output language: **{target_language_label}**.\n"
+            f"- You MUST answer health-related questions in ANY language requested or used by the user. "
+            f"If the selected language is Kannada, Hindi, Marathi, or another language, write your ENTIRE response naturally in that language. "
+            f"If the user wrote their question in another language (e.g., Tamil, Telugu, Spanish, French, Arabic), respond in that same language.\n\n"
             f"{conversation_context}"
             f"CURRENT USER INQUIRY: {cleaned}\n\n"
-            f"Respond clearly, compassionately, and with structured Markdown headers and bullet points."
+            f"Respond clearly, compassionately, and with structured Markdown headers and bullet points in {target_language_label}."
         )
 
         verified_source_names = [s["name"] for s in TRUSTED_SOURCES]
@@ -2124,6 +2138,34 @@ class AIService:
                 "*Source: WHO & MedlinePlus Clinical Triage Guidelines.*"
             )
         else:
+            if language == "kn":
+                reply = (
+                    f"### '{cleaned}' ಕುರಿತು ವೈದ್ಯಕೀಯ ಮಾಹಿತಿ\n\n"
+                    "ಆರೋಗ್ಯ ಮಾಹಿತಿಯ ಆಧಾರದ ಮೇಲೆ, ಈ ಕೆಳಗಿನ ಸಾಮಾನ್ಯ ಮಾರ್ಗಸೂಚಿಗಳನ್ನು ಪರಿಗಣಿಸಬಹುದು:\n\n"
+                    "- **ರೋಗಲಕ್ಷಣಗಳ ನಿಗಾ:** ನಿಮ್ಮ ರೋಗಲಕ್ಷಣಗಳನ್ನು ಸೂಕ್ಷ್ಮವಾಗಿ ಗಮನಿಸಿ, ಸಾಕಷ್ಟು ನೀರು ಕುಡಿಯಿರಿ ಮತ್ತು ಉತ್ತಮ ವಿಶ್ರಾಂತಿ ಪಡೆಯಿರಿ.\n"
+                    "- **ಮುನ್ನೆಚ್ಚರಿಕೆ:** ವೈದ್ಯರ ಸಲಹೆಯಿಲ್ಲದೆ ಯಾವುದೇ ಆಂಟಿಬಯೋಟಿಕ್ ಅಥವಾ ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಔಷಧಿಗಳನ್ನು ಸ್ವಂತವಾಗಿ ತೆಗೆದುಕೊಳ್ಳಬೇಡಿ.\n"
+                    "- **ವೈದ್ಯರ ಭೇಟಿ:** ರೋಗಲಕ್ಷಣಗಳು ತೀವ್ರವಾಗಿದ್ದರೆ ಅಥವಾ ಮುಂದುವರಿದರೆ ತಕ್ಷಣ ಅರ್ಹ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.\n\n"
+                    "*ಸೂಚನೆ: ಇದು ಕೇವಲ ಮಾಹಿತಿ ಉದ್ದೇಶಗಳಿಗಾಗಿ ಮಾತ್ರ, ಇದು ವೃತ್ತಿಪರ ವೈದ್ಯಕೀಯ ಚಿಕಿತ್ಸೆಗೆ ಪರ್ಯಾಯವಲ್ಲ.*"
+                )
+            elif language == "hi":
+                reply = (
+                    f"### '{cleaned}' पर चिकित्सीय मार्गदर्शन\n\n"
+                    "स्वास्थ्य जानकारी के आधार पर, निम्नलिखित सामान्य सिद्धांतों का ध्यान रखें:\n\n"
+                    "- **लक्षणों की निगरानी:** अपने लक्षणों पर नज़र रखें, पर्याप्त पानी पिएं और पर्याप्त आराम करें।\n"
+                    "- **सावधानी:** डॉक्टर की सलाह के बिना कोई भी एंटीबायोटिक या प्रिसक्रिप्शन दवा खुद से न लें।\n"
+                    "- **डॉक्टर से परामर्श:** यदि लक्षण गंभीर हैं या 2-3 दिनों से अधिक समय तक बने रहते हैं, तो तुरंत डॉक्टर से संपर्क करें।\n\n"
+                    "*सूचना: यह केवल सामान्य स्वास्थ्य जानकारी है, यह पेशेवर चिकित्सा निदान या उपचार का विकल्प नहीं है।*"
+                )
+            elif language == "mr":
+                reply = (
+                    f"### '{cleaned}' बद्दल वैद्यकीय माहिती\n\n"
+                    "सामान्य आरोग्य तत्त्वांनुसार, खालील काळजी घेणे आवश्यक आहे:\n\n"
+                    "- **लक्षणांचे निरीक्षण:** लक्षणांवर बारकाईने लक्ष ठेवा, भरपूर पाणी प्या आणि पुरेशी विश्रांती घ्या.\n"
+                    "- **खबरदारी:** डॉक्टरांच्या सल्ल्याशिवाय कोणतीही प्रतिजैविके (antibiotics) किंवा प्रिस्क्रिप्शन औषधे घेऊ नका.\n"
+                    "- **वैद्यकीय सल्ला:** लक्षणे अधिक तीव्र झाल्यास किंवा चालू राहिल्यास कृपया नोंदणीकृत डॉक्टरांचा सल्ला घ्या.\n\n"
+                    "*टीप: ही माहिती केवळ मार्गदर्शनासाठी आहे, हा प्रत्यक्ष वैद्यकीय सल्ला नाही.*"
+                )
+            else:
                 reply = (
                     f"### Clinical Guidance on '{cleaned}'\n\n"
                     "As an informational healthcare assistant, I can provide general medical and wellness principles. "
